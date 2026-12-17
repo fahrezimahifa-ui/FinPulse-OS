@@ -1,0 +1,77 @@
+import type {
+  BacktestPayload,
+  BacktestResult,
+  LakehouseHealth,
+  StrategyDefinition,
+  UniverseAsset,
+} from "./types";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+    this.name = "ApiError";
+  }
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    let detail = `Request failed (${response.status})`;
+    try {
+      const errBody = (await response.json()) as { detail?: string };
+      if (typeof errBody.detail === "string") {
+        detail = errBody.detail;
+      }
+    } catch {
+      // keep fallback detail
+    }
+    throw new ApiError(detail, response.status);
+  }
+
+  return (await response.json()) as T;
+}
+
+export function fetchUniverse(): Promise<UniverseAsset[]> {
+  return requestJson<UniverseAsset[]>("/api/universe");
+}
+
+export function fetchStrategies(): Promise<StrategyDefinition[]> {
+  return requestJson<StrategyDefinition[]>("/api/strategies");
+}
+
+export function fetchLakehouseHealth(): Promise<LakehouseHealth> {
+  return requestJson<LakehouseHealth>("/api/lakehouse/health");
+}
+
+export function runBacktestRequest(payload: BacktestPayload): Promise<BacktestResult> {
+  return requestJson<BacktestResult>("/api/backtest", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function triggerMarketIngest(period = "10y"): Promise<{
+  run_id: string;
+  status: string;
+  tickers_succeeded: number;
+  tickers_requested: number;
+  rows_upserted: number;
+  quality_passed: boolean;
+}> {
+  return requestJson("/api/ingest", {
+    method: "POST",
+    body: JSON.stringify({ period }),
+  });
+}

@@ -1,0 +1,37 @@
+name: Daily Market Lakehouse Ingestion
+
+on:
+  schedule:
+    # Run weekdays at 23:00 UTC (after US & IDX closes)
+    - cron: "0 23 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      period:
+        description: "Lookback period for yfinance ingestion"
+        required: false
+        default: "10y"
+
+jobs:
+  ingest-and-audit:
+    name: Ingest 25 Multi-Asset Tickers & Verify Data Quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pipeline dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Execute DuckDB market ingestion & quality contracts
+        run: |
+          python -m pipeline.ingest --period "${{ github.event.inputs.period || '10y' }}"
+      - name: Assert zero FAIL quality contracts
+        run: |
+          python -c "
+          import duckdb, sys
+          con = duckdb.connect('data/finpulse.duckdb', read_only=True)
+          fails = con.execute(\"SELECT COUNT(*) FROM quality_checks WHERE status = 'FAIL'\").fetchone()[0]
+          rows = con.execute('SELECT COUNT(*) FROM clean_daily_prices').fetchone()[0]
+          print(f'Verified {rows:,} clean bars with {fails} failed quality checks.')
+          sys.exit(1 if fails > 0 or rows == 0 else 0)
+          "
