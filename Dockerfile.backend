@@ -1,0 +1,22 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    FINPULSE_DB_PATH=/app/data/finpulse.duckdb \
+    PYTHONPATH=/app:/app/backend
+
+WORKDIR /app
+
+COPY backend/requirements.txt ./backend/requirements.txt
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r backend/requirements.txt
+
+COPY pipeline ./pipeline
+COPY warehouse ./warehouse
+COPY backend ./backend
+RUN mkdir -p /app/data
+
+EXPOSE 8000
+
+# Populate DuckDB + build dbt Medallion Gold marts on first boot if database does not yet exist
+CMD ["sh", "-c", "if [ ! -f \"$FINPULSE_DB_PATH\" ]; then python -m pipeline.ingest --period 10y && (cd warehouse && dbt run --profiles-dir . && dbt test --profiles-dir .); fi && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

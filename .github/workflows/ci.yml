@@ -1,4 +1,4 @@
-name: CI — Quant Engine, Pipeline & Terminal
+name: CI — Quant Engine, dbt Warehouse & Terminal
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
 
 jobs:
   backend-tests:
-    name: Backend & Anti-Lookahead Pytest
+    name: Backend, Quant & Anti-Lookahead Pytest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,12 +17,12 @@ jobs:
           python-version: "3.12"
       - name: Install Python dependencies
         run: pip install -r backend/requirements.txt
-      - name: Run pytest (anti-lookahead, accounting, quality contracts, API)
+      - name: Run full pytest suite (anti-lookahead, VaR/CVaR, WFO, HMM, API)
         working-directory: backend
         run: pytest -v
 
   frontend-build:
-    name: Next.js Typecheck & Build
+    name: Next.js Typecheck & Production Build
     runs-on: ubuntu-latest
     defaults:
       run:

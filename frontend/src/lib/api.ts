@@ -1,9 +1,14 @@
 import type {
+  AssetRiskResult,
   BacktestPayload,
   BacktestResult,
+  DbtMartsResponse,
   LakehouseHealth,
+  PortfolioRiskResult,
+  RegimeResult,
   StrategyDefinition,
   UniverseAsset,
+  WalkForwardResult,
 } from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -74,4 +79,58 @@ export function triggerMarketIngest(period = "10y"): Promise<{
     method: "POST",
     body: JSON.stringify({ period }),
   });
+}
+
+export function fetchAssetRisk(payload: {
+  symbol: string;
+  start_date?: string | null;
+  mc_simulations?: number;
+}): Promise<AssetRiskResult> {
+  return requestJson<AssetRiskResult>("/api/risk/asset", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchPortfolioRisk(payload: {
+  symbols: string[];
+  weighting: "equal" | "inverse_vol" | "custom";
+  start_date?: string | null;
+  initial_capital?: number;
+}): Promise<PortfolioRiskResult> {
+  return requestJson<PortfolioRiskResult>("/api/risk/portfolio", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchWalkForward(payload: {
+  symbol: string;
+  strategy_id: string;
+  train_bars: number;
+  test_bars: number;
+  start_date?: string | null;
+  initial_capital: number;
+  fee_bps: number;
+  slippage_bps: number;
+}): Promise<WalkForwardResult> {
+  return requestJson<WalkForwardResult>("/api/walk-forward", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchRegimes(payload: {
+  symbol: string;
+  n_states: number;
+  start_date?: string | null;
+}): Promise<RegimeResult> {
+  return requestJson<RegimeResult>("/api/regimes", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchDbtMarts(): Promise<DbtMartsResponse> {
+  return requestJson<DbtMartsResponse>("/api/warehouse/marts");
 }

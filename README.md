@@ -1,36 +1,39 @@
 # FinPulse OS
 
-**Live Market Lakehouse, Leak-Free Quantitative Backtester & Institutional Risk Web Terminal**
+**Live Market Lakehouse, dbt Medallion Warehouse, Leak-Free Quant Backtester & Institutional Risk Web Terminal**
 
-`FinPulse OS` is a cross-domain monorepo unifying **Quantitative Finance**, **Modern Data Engineering**, and **Full-Stack Software Engineering** in a single reproducible stack:
+`FinPulse OS` is a full-stack cross-domain monorepo combining **Quantitative Finance**, **Modern Data Engineering (`DuckDB + dbt`)**, and **Full-Stack Software Engineering (`FastAPI + Next.js/TypeScript + Docker`)** across Phases 1, 2, and 3:
 
 ```
-Yahoo Finance (25 US / IDX / Crypto & Macro Tickers)
+Yahoo Finance (25 US / IDX / Crypto & Macro Tickers — Zero API Keys)
    │
    ▼
 Python Ingestion + Automated Quality Contracts (pipeline/)
-   │  • Split & dividend OHLC adjustment
-   │  • Duplicate, null, positive-price, OHLC-envelope, return-jump & freshness audits
+   │  • Corporate-action split/dividend OHLC adjustment
+   │  • Duplicate, null, positive-price, OHLC-envelope, jump & freshness audits
    ▼
-DuckDB Analytical Lakehouse (data/finpulse.duckdb)
-   │  • assets | raw_daily_prices | clean_daily_prices | ingestion_runs | quality_checks
-   │  • warehouse/ pre-structured for Phase 2 dbt-duckdb Medallion models
+DuckDB Analytical Lakehouse + dbt Medallion Warehouse (warehouse/)
+   │  • Bronze: main_bronze.stg_assets, main_bronze.stg_market_prices
+   │  • Silver: main_silver.int_asset_analytics (SMAs, 1M/3M/1Y momentum, 21D/63D vol, 52W DD)
+   │  • Gold:   main_gold.mart_asset_scorecard, main_gold.mart_asset_class_summary
+   │  • 25 automated `dbt test` assertions (including singular VaR/CVaR ordering checks)
    ▼
-Event-Driven Anti-Lookahead Quant Engine + FastAPI (backend/)
-   │  • Signal evaluated strictly at bar t close -> filled at bar t+1 open
-   │  • Configurable commission & slippage (bps), exact cash/share accounting
-   │  • 3 causal strategies: SMA Crossover, Time-Series Momentum, RSI & Bollinger Reversion
-   │  • Automated pytest proofs verifying zero lookahead bias under future shocks
+Quantitative Research & Risk Engine + FastAPI (backend/)
+   │  • Event-Driven Leak-Free Backtester (strict bar t close -> t+1 open execution, fees & slippage)
+   │  • Risk & Portfolio Engine: Historical, Parametric, Cornish-Fisher & 10K Student-t Monte Carlo VaR/CVaR,
+   │    Multi-Asset Inverse-Vol / Equal-Weight Portfolios, Euler Risk Contributions & Correlation Matrix
+   │  • Rolling Walk-Forward Optimization (IS grid search -> stitched OOS equity + WF Efficiency Ratio)
+   │  • Gaussian Hidden Markov Model (Baum-Welch EM + Viterbi 2/3-State Regime Detection & Markov Matrix)
+   │  • 23 automated pytest proofs (anti-lookahead prefix invariance, VaR invariants, WFO, HMM, API)
    ▼
-Next.js Institutional Dark Terminal (frontend/)
-   • Multi-asset watchlist (US ETFs/Equities, IDX Blue-Chips, Crypto & Macro)
-   • Synchronized Equity Curve & Underwater Drawdown charts
-   • Institutional KPI ribbon, sortable Trade Log, Monthly Returns heatmap & Lakehouse Health
+Next.js 15 Institutional Dark Web Terminal (frontend/)
+   • 5 Research Modes: Backtest | Risk & Portfolio | Walk-Forward | HMM Regimes | dbt Gold Marts
+   • Docker Compose (`docker-compose.yml`), Render Blueprint (`render.yaml`), GitHub Actions CI & Daily Pipeline
 ```
 
 ---
 
-## Market Universe (25 Instruments, Zero API Keys)
+## Market Universe (25 Instruments)
 
 | Group | Annualization | Symbols |
 | :--- | :---: | :--- |
@@ -40,54 +43,50 @@ Next.js Institutional Dark Terminal (frontend/)
 
 ---
 
-## Quickstart (Local Development)
+## Quickstart
 
-### 1. Python Environment & Live Market Ingestion
+### Option A — Local Development
 ```bash
+# 1. Python environment, market ingestion & dbt Medallion warehouse
 python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
-# macOS / Linux:
-# source .venv/bin/activate
-
+.\.venv\Scripts\Activate.ps1            # macOS/Linux: source .venv/bin/activate
 pip install -r backend/requirements.txt
 
-# Populate DuckDB lakehouse with 10 years of daily data across all 25 assets
 python -m pipeline.ingest --period 10y
-```
+cd warehouse && dbt run --profiles-dir . && dbt test --profiles-dir . && cd ..
 
-### 2. Run Backend Tests (Anti-Lookahead Proofs + Quality Contracts + API)
-```bash
-cd backend
-pytest -v
-```
+# 2. Run full backend test suite (23 tests)
+cd backend && pytest -v && cd ..
 
-### 3. Start FastAPI Backend (`http://127.0.0.1:8000`)
-```bash
-# From repository root (or with PYTHONPATH=.):
+# 3. Start FastAPI backend (http://127.0.0.1:8000)
 uvicorn app.main:app --app-dir backend --reload --port 8000
+
+# 4. Start Next.js terminal (http://localhost:3000)
+cd frontend && npm install && npm run dev
 ```
 
-### 4. Start Next.js Terminal (`http://localhost:3000`)
+### Option B — One-Command Docker Compose
 ```bash
-cd frontend
-npm install
-npm run dev
+docker compose up --build
 ```
+The backend container automatically bootstraps DuckDB ingestion and runs `dbt run && dbt test` on first start, then exposes the API on `:8000` and the Next.js terminal on `:3000`.
+
+### Option C — Public Cloud Deployment (Free Tier)
+- **Backend API:** Deploy via [render.yaml](render.yaml) on Render (Docker runtime, `/api/health` check).
+- **Frontend Terminal:** Import `frontend/` into Vercel and set `NEXT_PUBLIC_API_URL` to your Render API URL.
 
 ---
 
-## Quantitative Integrity Guarantees
+## Core API Endpoints
 
-- **Strict Next-Bar Open Execution (`t → t+1`):** Signals are evaluated exclusively using bars `0..t` at bar `t` close and executed strictly at bar `t+1` open (`open * (1 ± slippage_bps/10000)` with commission `fee_bps/10000`).
-- **Automated Prefix-Invariance Tests (`backend/tests/test_lookahead.py`):** Every strategy is stress-tested by injecting extreme future shocks (`+400%` / `-88%`) strictly after cutoffs `T ∈ {60, 120, 200}` and asserting bit-for-bit identical positions and equity curves across `0..T`.
-- **Corporate-Action Adjusted OHLC:** Clean OHLC bars scale `open/high/low/close` uniformly by `adj_close / close` so stock splits (e.g., `NVDA`, `AAPL`, `BBCA.JK`) never generate spurious drawdown or momentum artifacts.
-- **Asset-Aware Annualization:** Equities/IDX/Macro annualize at 252 trading days; 24/7 crypto instruments (`BTC-USD`, `ETH-USD`) annualize at 365 days.
-
----
-
-## Roadmap
-
-- **Phase 1 (Current — Shipped):** Automated 25-asset DuckDB lakehouse with quality contracts, leak-free 3-strategy quant backtester + tear-sheet metrics, FastAPI REST API, Next.js Institutional Dark Terminal, and GitHub Actions CI + scheduled ingestion.
-- **Phase 2 (Next):** `dbt-duckdb` Medallion models (`warehouse/`), parametric/historical/Monte Carlo VaR & CVaR, multi-asset portfolio optimizer, and Discord/Slack drift alerting.
-- **Phase 3 (Planned):** Walk-forward optimization, Hidden Markov Model (HMM) regime detection, Docker Compose stack, and live public deployment (Vercel + Render/Railway).
+| Endpoint | Description |
+| :--- | :--- |
+| `GET /api/health` | Lakehouse readiness, row count, and loaded ticker count |
+| `GET /api/universe` | 25 curated assets with latest close, 1D/1Y change, and coverage |
+| `POST /api/ingest` | On-demand Yahoo Finance ingestion + quality contract audit |
+| `POST /api/backtest` | Leak-free `t -> t+1` strategy backtester + full tear-sheet |
+| `POST /api/risk/asset` | Historical, Parametric, Cornish-Fisher & 10K Monte Carlo VaR/CVaR + histogram |
+| `POST /api/risk/portfolio` | Multi-asset portfolio VaR/CVaR, Euler risk contributions, diversification benefit & correlation matrix |
+| `POST /api/walk-forward` | Rolling Walk-Forward Optimization with stitched OOS equity & fold audit |
+| `POST /api/regimes` | Gaussian HMM (Baum-Welch EM + Viterbi) regime timeline, stats & Markov matrix |
+| `GET /api/warehouse/marts` | Live query against dbt `main_gold` Medallion factor & risk marts |

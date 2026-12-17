@@ -1,0 +1,32 @@
+version: 2
+
+sources:
+  - name: finpulse_raw
+    schema: main
+    description: "Ingested market data tables maintained by pipeline.ingest"
+    tables:
+      - name: assets
+        description: "Curated 25-instrument multi-asset universe metadata"
+        columns:
+          - name: symbol
+            data_tests:
+              - not_null
+              - unique
+          - name: asset_class
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ["US Equities & ETFs", "IDX Blue-Chips", "Crypto & Macro"]
+      - name: clean_daily_prices
+        description: "Corporate-action adjusted daily OHLCV bars"
+        columns:
+          - name: symbol
+            data_tests:
+              - not_null
+          - name: trade_date
+            data_tests:
+              - not_null
+          - name: close
+            data_tests:
+              - not_null

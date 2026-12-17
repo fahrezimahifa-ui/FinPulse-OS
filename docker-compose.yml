@@ -1,0 +1,30 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: finpulse-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - FINPULSE_DB_PATH=/app/data/finpulse.duckdb
+      - FINPULSE_CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+    volumes:
+      - finpulse_data:/app/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    container_name: finpulse-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  finpulse_data:

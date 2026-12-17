@@ -14,12 +14,12 @@ _REPO_ROOT = str(Path(__file__).resolve().parents[2])
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from app.routers import backtest, market
+from app.routers import analytics, backtest, market
 
 app = FastAPI(
     title="FinPulse OS API",
-    version="0.1.0",
-    description="Live market lakehouse, leak-free quantitative backtesting engine, and portfolio risk API.",
+    version="0.3.0",
+    description="Live DuckDB + dbt market lakehouse, leak-free backtesting, VaR/CVaR portfolio risk, Walk-Forward Optimization, and HMM regime detection API.",
 )
 
 allowed_origins = [
@@ -41,8 +41,9 @@ app.add_middleware(
 
 app.include_router(market.router)
 app.include_router(backtest.router)
+app.include_router(analytics.router)
 
 
 @app.get("/")
 def root() -> dict[str, str]:
-    return {"service": "FinPulse OS API", "version": "0.1.0", "docs": "/docs"}
+    return {"service": "FinPulse OS API", "version": "0.3.0", "docs": "/docs"}

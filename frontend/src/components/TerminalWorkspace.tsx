@@ -1,6 +1,18 @@
 "use client";
 
-import { Activity, AlertCircle, Menu, RefreshCw, ShieldCheck, X } from "lucide-react";
+import {
+  Activity,
+  AlertCircle,
+  Database,
+  GitBranch,
+  Layers,
+  LineChart as LineChartIcon,
+  Menu,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchLakehouseHealth,
@@ -17,10 +29,28 @@ import type {
   UniverseAsset,
 } from "@/lib/types";
 import { BottomAnalyticsTabs } from "./BottomAnalyticsTabs";
+import { DbtMartsView } from "./DbtMartsView";
 import { KpiRibbon } from "./KpiRibbon";
 import { PerformanceCharts } from "./PerformanceCharts";
+import { RegimeView } from "./RegimeView";
+import { RiskPortfolioView } from "./RiskPortfolioView";
 import { type DatePreset, StrategyControlBar } from "./StrategyControlBar";
+import { WalkForwardView } from "./WalkForwardView";
 import { WatchlistRail } from "./WatchlistRail";
+
+type ResearchMode = "backtest" | "risk" | "walk_forward" | "regimes" | "dbt_marts";
+
+const RESEARCH_MODES: Array<{
+  id: ResearchMode;
+  label: string;
+  icon: typeof LineChartIcon;
+}> = [
+  { id: "backtest", label: "Backtest", icon: LineChartIcon },
+  { id: "risk", label: "Risk & Portfolio", icon: ShieldAlert },
+  { id: "walk_forward", label: "Walk-Forward", icon: GitBranch },
+  { id: "regimes", label: "HMM Regimes", icon: Layers },
+  { id: "dbt_marts", label: "dbt Gold Marts", icon: Database },
+];
 
 function defaultParamsFor(strategy?: StrategyDefinition): Record<string, number> {
   if (!strategy) return { fast_window: 20, slow_window: 50 };
@@ -32,6 +62,7 @@ function defaultParamsFor(strategy?: StrategyDefinition): Record<string, number>
 }
 
 export function TerminalWorkspace() {
+  const [mode, setMode] = useState<ResearchMode>("backtest");
   const [universe, setUniverse] = useState<UniverseAsset[]>([]);
   const [strategies, setStrategies] = useState<StrategyDefinition[]>([]);
   const [lakehouse, setLakehouse] = useState<LakehouseHealth | null>(null);
@@ -122,7 +153,10 @@ export function TerminalWorkspace() {
 
       if (!initializedRef.current && univ.length > 0 && strats.length > 0) {
         initializedRef.current = true;
-        const initialAsset = univ.find((a) => a.symbol === "SPY" && a.bars_count > 0) ?? univ.find((a) => a.bars_count > 0) ?? univ[0];
+        const initialAsset =
+          univ.find((a) => a.symbol === "SPY" && a.bars_count > 0) ??
+          univ.find((a) => a.bars_count > 0) ??
+          univ[0];
         const initialStrat = strats[0];
         const initParams = defaultParamsFor(initialStrat);
         setSelectedSymbol(initialAsset.symbol);
@@ -165,7 +199,6 @@ export function TerminalWorkspace() {
     void loadBootstrap();
   }, [loadBootstrap]);
 
-  // Close mobile drawer on Escape
   useEffect(() => {
     if (!mobileRailOpen) return;
     function onKeyDown(e: KeyboardEvent) {
@@ -179,6 +212,15 @@ export function TerminalWorkspace() {
     setSelectedSymbol(sym);
     setMobileRailOpen(false);
     const asset = universe.find((a) => a.symbol === sym);
+    if (mode === "backtest") {
+      void executeBacktest({ symbol: sym, latestDate: asset?.latest_date ?? null });
+    }
+  }
+
+  function handleJumpToSymbolFromMarts(sym: string) {
+    setSelectedSymbol(sym);
+    setMode("backtest");
+    const asset = universe.find((a) => a.symbol === sym);
     void executeBacktest({ symbol: sym, latestDate: asset?.latest_date ?? null });
   }
 
@@ -187,7 +229,9 @@ export function TerminalWorkspace() {
     const nextParams = defaultParamsFor(def);
     setStrategyId(nextId);
     setParams(nextParams);
-    void executeBacktest({ strategyId: nextId, params: nextParams });
+    if (mode === "backtest") {
+      void executeBacktest({ strategyId: nextId, params: nextParams });
+    }
   }
 
   function handleDatePresetChange(preset: DatePreset) {
@@ -249,7 +293,7 @@ export function TerminalWorkspace() {
               <span className="font-mono text-xs font-semibold text-accent">
                 {selectedAsset.symbol}
               </span>
-              <span className="hidden max-w-[220px] truncate text-xs text-secondary md:inline">
+              <span className="hidden max-w-[200px] truncate text-xs text-secondary md:inline">
                 {selectedAsset.name}
               </span>
               <span className="font-mono text-xs font-medium text-foreground tabular-nums">
@@ -312,7 +356,12 @@ export function TerminalWorkspace() {
 
         {/* Mobile Watchlist Drawer */}
         {mobileRailOpen ? (
-          <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Market watchlist">
+          <div
+            className="fixed inset-0 z-50 flex lg:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Market watchlist"
+          >
             <div
               className="fixed inset-0 bg-black/70 backdrop-blur-xs"
               onClick={() => setMobileRailOpen(false)}
@@ -343,6 +392,33 @@ export function TerminalWorkspace() {
 
         {/* Main Research Canvas */}
         <main className="min-w-0 space-y-3.5 p-3.5 lg:p-4">
+          {/* Mode Navigation Bar */}
+          <nav
+            aria-label="Research modules"
+            className="flex items-center gap-1 overflow-x-auto border-b border-border-subtle pb-2.5"
+          >
+            {RESEARCH_MODES.map((m) => {
+              const Icon = m.icon;
+              const active = mode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setMode(m.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-elevated text-accent ring-1 ring-accent/45"
+                      : "text-secondary hover:bg-surface hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{m.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
           {ingestBanner ? (
             <div className="flex items-center justify-between rounded-md border border-gain/35 bg-gain/10 px-3 py-2 text-xs text-gain">
               <span>{ingestBanner}</span>
@@ -365,9 +441,7 @@ export function TerminalWorkspace() {
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-loss" />
                 <div>
-                  <p className="text-xs font-semibold text-foreground">
-                    Backend connection failed
-                  </p>
+                  <p className="text-xs font-semibold text-foreground">Backend connection failed</p>
                   <p className="mt-0.5 text-xs text-secondary">{bootError}</p>
                 </div>
               </div>
@@ -381,53 +455,92 @@ export function TerminalWorkspace() {
             </div>
           ) : null}
 
-          <StrategyControlBar
-            strategies={strategies}
-            selectedStrategyId={strategyId}
-            onStrategyChange={handleStrategyChange}
-            params={params}
-            onParamChange={(key, value) => setParams((prev) => ({ ...prev, [key]: value }))}
-            datePreset={datePreset}
-            onDatePresetChange={handleDatePresetChange}
-            currency={selectedAsset?.currency ?? "USD"}
-            initialCapital={initialCapital}
-            onInitialCapitalChange={setInitialCapital}
-            feeBps={feeBps}
-            onFeeBpsChange={setFeeBps}
-            slippageBps={slippageBps}
-            onSlippageBpsChange={setSlippageBps}
-            onRun={() => void executeBacktest()}
-            running={running}
-          />
+          {/* Mode 1: Backtest Workbench */}
+          {mode === "backtest" ? (
+            <>
+              <StrategyControlBar
+                strategies={strategies}
+                selectedStrategyId={strategyId}
+                onStrategyChange={handleStrategyChange}
+                params={params}
+                onParamChange={(key, value) => setParams((prev) => ({ ...prev, [key]: value }))}
+                datePreset={datePreset}
+                onDatePresetChange={handleDatePresetChange}
+                currency={selectedAsset?.currency ?? "USD"}
+                initialCapital={initialCapital}
+                onInitialCapitalChange={setInitialCapital}
+                feeBps={feeBps}
+                onFeeBpsChange={setFeeBps}
+                slippageBps={slippageBps}
+                onSlippageBpsChange={setSlippageBps}
+                onRun={() => void executeBacktest()}
+                running={running}
+              />
 
-          {backtestError ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-loss/40 bg-loss/10 px-3.5 py-2.5 text-xs"
-            >
-              <div className="flex items-center gap-2 text-foreground">
-                <AlertCircle className="h-4 w-4 shrink-0 text-loss" />
-                <span>{backtestError}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => void executeBacktest()}
-                className="rounded border border-loss/50 px-2.5 py-1 text-xs font-medium text-foreground hover:bg-loss/20"
-              >
-                Retry
-              </button>
-            </div>
+              {backtestError ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-loss/40 bg-loss/10 px-3.5 py-2.5 text-xs"
+                >
+                  <div className="flex items-center gap-2 text-foreground">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-loss" />
+                    <span>{backtestError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void executeBacktest()}
+                    className="rounded border border-loss/50 px-2.5 py-1 text-xs font-medium text-foreground hover:bg-loss/20"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : null}
+
+              <KpiRibbon
+                metrics={result?.metrics ?? null}
+                currency={result?.currency ?? selectedAsset?.currency ?? "USD"}
+                loading={running || bootLoading}
+              />
+
+              <PerformanceCharts result={result} loading={running || bootLoading} />
+
+              <BottomAnalyticsTabs result={result} lakehouse={lakehouse} />
+            </>
           ) : null}
 
-          <KpiRibbon
-            metrics={result?.metrics ?? null}
-            currency={result?.currency ?? selectedAsset?.currency ?? "USD"}
-            loading={running || bootLoading}
-          />
+          {/* Mode 2: Risk & Portfolio (Phase 2) */}
+          {mode === "risk" ? (
+            <RiskPortfolioView
+              selectedSymbol={selectedSymbol}
+              selectedAsset={selectedAsset}
+              universe={universe}
+              datePreset={datePreset}
+            />
+          ) : null}
 
-          <PerformanceCharts result={result} loading={running || bootLoading} />
+          {/* Mode 3: Walk-Forward Optimization (Phase 3) */}
+          {mode === "walk_forward" ? (
+            <WalkForwardView
+              selectedSymbol={selectedSymbol}
+              selectedAsset={selectedAsset}
+              strategies={strategies}
+              strategyId={strategyId}
+              onStrategyChange={handleStrategyChange}
+              feeBps={feeBps}
+              slippageBps={slippageBps}
+              initialCapital={initialCapital}
+            />
+          ) : null}
 
-          <BottomAnalyticsTabs result={result} lakehouse={lakehouse} />
+          {/* Mode 4: Gaussian HMM Market Regimes (Phase 3) */}
+          {mode === "regimes" ? (
+            <RegimeView selectedSymbol={selectedSymbol} selectedAsset={selectedAsset} />
+          ) : null}
+
+          {/* Mode 5: dbt Gold Medallion Marts (Phase 2) */}
+          {mode === "dbt_marts" ? (
+            <DbtMartsView onJumpToSymbol={handleJumpToSymbolFromMarts} />
+          ) : null}
         </main>
       </div>
     </div>

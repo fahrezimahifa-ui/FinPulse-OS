@@ -1,0 +1,63 @@
+version: 2
+
+models:
+  - name: stg_assets
+    description: "Staged asset dimension table"
+    columns:
+      - name: symbol
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_market_prices
+    description: "Staged daily OHLCV with intraday range and log returns"
+    columns:
+      - name: symbol
+        data_tests:
+          - not_null
+      - name: trade_date
+        data_tests:
+          - not_null
+      - name: close
+        data_tests:
+          - not_null
+  - name: int_asset_analytics
+    description: "Silver-layer rolling SMA, momentum, realized volatility, and 52w drawdown"
+    columns:
+      - name: symbol
+        data_tests:
+          - not_null
+      - name: trade_date
+        data_tests:
+          - not_null
+  - name: mart_asset_scorecard
+    description: "Gold-layer latest factor & risk scorecard per instrument"
+    columns:
+      - name: symbol
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('stg_assets')
+                field: symbol
+      - name: latest_close
+        data_tests:
+          - not_null
+      - name: hist_var_95_pct
+        data_tests:
+          - not_null
+      - name: hist_cvar_95_pct
+        data_tests:
+          - not_null
+      - name: trend_regime
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Above 200D SMA", "Below 200D SMA"]
+  - name: mart_asset_class_summary
+    description: "Gold-layer executive rollup by asset class"
+    columns:
+      - name: asset_class
+        data_tests:
+          - not_null
+          - unique

@@ -1,0 +1,14 @@
+# Render Blueprint for FinPulse OS FastAPI + DuckDB + dbt Backend
+# Pair with Vercel for the frontend (`frontend/` root dir, NEXT_PUBLIC_API_URL=<render-url>)
+services:
+  - type: web
+    name: finpulse-os-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.backend
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: FINPULSE_CORS_ORIGINS
+        value: https://finpulse-os.vercel.app,http://localhost:3000
+      - key: FINPULSE_DB_PATH
+        value: /app/data/finpulse.duckdb

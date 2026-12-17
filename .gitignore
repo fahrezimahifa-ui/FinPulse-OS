@@ -13,6 +13,11 @@ data/*.duckdb
 data/*.duckdb.wal
 data/*.duckdb.tmp
 
+# dbt artifacts
+warehouse/target/
+warehouse/logs/
+warehouse/dbt_packages/
+
 # Node / Next.js
 frontend/node_modules/
 frontend/.next/
