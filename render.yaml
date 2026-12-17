@@ -10,5 +10,7 @@ services:
     envVars:
       - key: FINPULSE_CORS_ORIGINS
         value: https://finpulse-os.vercel.app,http://localhost:3000
+      - key: FINPULSE_CORS_ORIGIN_REGEX
+        value: ^https://finpulse-os(-[a-z0-9-]+)?\.vercel\.app$
       - key: FINPULSE_DB_PATH
         value: /app/data/finpulse.duckdb

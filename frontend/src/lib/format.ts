@@ -4,7 +4,7 @@ export function formatPrice(value: number | null | undefined, currency = "USD"):
     return `Rp ${Math.round(value).toLocaleString("en-US")}`;
   }
   const abs = Math.abs(value);
-  const digits = abs >= 1000 ? 0 : abs >= 10 ? 2 : 3;
+  const digits = abs === 0 ? 0 : abs >= 1000 ? 0 : abs >= 10 ? 2 : 3;
   return `$${value.toLocaleString("en-US", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,

@@ -74,10 +74,12 @@ export function triggerMarketIngest(period = "10y"): Promise<{
   tickers_requested: number;
   rows_upserted: number;
   quality_passed: boolean;
+  dbt_refreshed?: boolean;
+  dbt_note?: string | null;
 }> {
   return requestJson("/api/ingest", {
     method: "POST",
-    body: JSON.stringify({ period }),
+    body: JSON.stringify({ period, refresh_dbt: true }),
   });
 }
 

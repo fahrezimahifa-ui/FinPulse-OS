@@ -17,6 +17,7 @@ data/*.duckdb.tmp
 warehouse/target/
 warehouse/logs/
 warehouse/dbt_packages/
+warehouse/.user.yml
 
 # Node / Next.js
 frontend/node_modules/
@@ -24,6 +25,7 @@ frontend/.next/
 frontend/out/
 frontend/.env*.local
 frontend/npm-debug.log*
+frontend/*.tsbuildinfo
 
 # OS / Editor
 .DS_Store

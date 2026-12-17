@@ -47,6 +47,7 @@ class BacktestRequest(BaseModel):
 class IngestRequest(BaseModel):
     symbols: list[str] | None = None
     period: str = Field(default="10y", pattern="^(1y|2y|5y|10y|max)$")
+    refresh_dbt: bool = Field(default=True, description="Rebuild dbt Medallion marts after ingestion")
 
 
 class AssetRiskRequest(BaseModel):

@@ -87,6 +87,7 @@ export function TerminalWorkspace() {
 
   const [ingesting, setIngesting] = useState(false);
   const [ingestBanner, setIngestBanner] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
 
   const initializedRef = useRef(false);
@@ -208,6 +209,22 @@ export function TerminalWorkspace() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileRailOpen]);
 
+  function handleModeChange(nextMode: ResearchMode) {
+    setMode(nextMode);
+    if (
+      nextMode === "backtest" &&
+      selectedSymbol &&
+      (result?.symbol !== selectedSymbol || result?.strategy_id !== strategyId)
+    ) {
+      const asset = universe.find((a) => a.symbol === selectedSymbol);
+      void executeBacktest({
+        symbol: selectedSymbol,
+        strategyId,
+        latestDate: asset?.latest_date ?? null,
+      });
+    }
+  }
+
   function handleSelectSymbol(sym: string) {
     setSelectedSymbol(sym);
     setMobileRailOpen(false);
@@ -244,14 +261,18 @@ export function TerminalWorkspace() {
     setIngestBanner(null);
     try {
       const summary = await triggerMarketIngest("10y");
+      const dbtSuffix = summary.dbt_refreshed ? " · dbt Gold marts rebuilt" : "";
       setIngestBanner(
-        `Synced ${summary.tickers_succeeded}/${summary.tickers_requested} tickers (${summary.rows_upserted.toLocaleString()} clean bars)`
+        `Synced ${summary.tickers_succeeded}/${summary.tickers_requested} tickers (${summary.rows_upserted.toLocaleString()} clean bars)${dbtSuffix}`
       );
       const [univ, health] = await Promise.all([fetchUniverse(), fetchLakehouseHealth()]);
       setUniverse(univ);
       setLakehouse(health);
+      setRefreshKey((k) => k + 1);
       const asset = univ.find((a) => a.symbol === selectedSymbol);
-      await executeBacktest({ latestDate: asset?.latest_date ?? null });
+      if (mode === "backtest") {
+        await executeBacktest({ latestDate: asset?.latest_date ?? null });
+      }
     } catch (err) {
       setBacktestError(
         err instanceof Error ? err.message : "Market ingestion failed. Check internet connection."
@@ -264,7 +285,7 @@ export function TerminalWorkspace() {
   const chg1d = selectedAsset?.change_1d_pct ?? null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-foreground">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-foreground">
       {/* Top Command Bar */}
       <header className="sticky top-0 z-30 flex h-13 items-center justify-between gap-3 border-b border-border-subtle bg-surface/95 px-3.5 backdrop-blur">
         <div className="flex min-w-0 items-center gap-3">
@@ -404,7 +425,7 @@ export function TerminalWorkspace() {
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setMode(m.id)}
+                  onClick={() => handleModeChange(m.id)}
                   aria-current={active ? "page" : undefined}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
@@ -539,7 +560,7 @@ export function TerminalWorkspace() {
 
           {/* Mode 5: dbt Gold Medallion Marts (Phase 2) */}
           {mode === "dbt_marts" ? (
-            <DbtMartsView onJumpToSymbol={handleJumpToSymbolFromMarts} />
+            <DbtMartsView onJumpToSymbol={handleJumpToSymbolFromMarts} refreshKey={refreshKey} />
           ) : null}
         </main>
       </div>

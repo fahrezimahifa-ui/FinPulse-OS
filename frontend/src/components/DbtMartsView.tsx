@@ -8,11 +8,12 @@ import type { DbtMartsResponse } from "@/lib/types";
 
 interface DbtMartsViewProps {
   onJumpToSymbol: (symbol: string) => void;
+  refreshKey?: number;
 }
 
 type SortCol = "symbol" | "mom_3m_pct" | "mom_1y_pct" | "vol_63d_pct" | "sharpe_1y" | "hist_cvar_95_pct";
 
-export function DbtMartsView({ onJumpToSymbol }: DbtMartsViewProps) {
+export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewProps) {
   const [data, setData] = useState<DbtMartsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [sortCol, setSortCol] = useState<SortCol>("sharpe_1y");
@@ -31,7 +32,7 @@ export function DbtMartsView({ onJumpToSymbol }: DbtMartsViewProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshKey]);
 
   const sortedRows = useMemo(() => {
     if (!data) return [];

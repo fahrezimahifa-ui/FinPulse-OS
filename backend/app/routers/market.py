@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import logging
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
 from app.schemas import IngestRequest, PriceBar, UniverseAsset
-from pipeline.db import get_connection, init_db, resolve_db_path
+from pipeline.db import REPO_ROOT, get_connection, init_db, resolve_db_path
 from pipeline.ingest import ingest_symbols
 
+logger = logging.getLogger("finpulse.api.market")
 router = APIRouter(prefix="/api", tags=["market"])
 
 
@@ -254,9 +261,50 @@ def get_lakehouse_health() -> dict[str, Any]:
     }
 
 
+def _refresh_dbt_marts(db_path: Path) -> tuple[bool, str | None]:
+    """Run `dbt run` inside warehouse/ to refresh Medallion marts against `db_path`."""
+    warehouse_dir = REPO_ROOT / "warehouse"
+    if not (warehouse_dir / "dbt_project.yml").exists():
+        return False, "warehouse/dbt_project.yml not found"
+
+    venv_dbt = Path(sys.executable).with_name("dbt.exe" if os.name == "nt" else "dbt")
+    dbt_bin = str(venv_dbt) if venv_dbt.exists() else shutil.which("dbt")
+    if not dbt_bin:
+        return False, "dbt CLI not installed in current environment"
+
+    env = os.environ.copy()
+    env["FINPULSE_DB_PATH"] = str(db_path.resolve())
+    try:
+        proc = subprocess.run(
+            [dbt_bin, "run", "--profiles-dir", "."],
+            cwd=str(warehouse_dir),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except Exception as exc:
+        logger.warning("dbt refresh error: %s", exc)
+        return False, str(exc)
+
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-1:]
+        msg = tail[0] if tail else f"dbt exited with code {proc.returncode}"
+        logger.warning("dbt refresh failed: %s", msg)
+        return False, msg
+
+    return True, None
+
+
 @router.post("/ingest")
 def trigger_ingest(payload: IngestRequest) -> dict[str, Any]:
     summary = ingest_symbols(payload.symbols, period=payload.period)
+    dbt_refreshed = False
+    dbt_note: str | None = None
+    if payload.refresh_dbt and summary.tickers_succeeded > 0:
+        dbt_refreshed, dbt_note = _refresh_dbt_marts(resolve_db_path())
+
     return {
         "run_id": summary.run_id,
         "status": summary.status,
@@ -265,6 +313,8 @@ def trigger_ingest(payload: IngestRequest) -> dict[str, Any]:
         "rows_upserted": summary.rows_upserted,
         "quality_passed": summary.quality_passed,
         "failed_symbols": summary.failed_symbols,
+        "dbt_refreshed": dbt_refreshed,
+        "dbt_note": dbt_note,
         "started_at": summary.started_at.isoformat(),
         "finished_at": summary.finished_at.isoformat(),
     }

@@ -177,8 +177,8 @@ def run_walk_forward(
         folds.append(
             {
                 "fold_id": fold_id,
-                "train_start": str(train_slice["trade_date"].iloc[0]),
-                "train_end": str(train_slice["trade_date"].iloc[-1]),
+                "train_start": pd.Timestamp(train_slice["trade_date"].iloc[0]).strftime("%Y-%m-%d"),
+                "train_end": pd.Timestamp(train_slice["trade_date"].iloc[-1]).strftime("%Y-%m-%d"),
                 "test_start": oos_curve_raw[0]["date"],
                 "test_end": oos_curve_raw[-1]["date"],
                 "selected_params": best_params,

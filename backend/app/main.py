@@ -31,9 +31,12 @@ allowed_origins = [
     if origin.strip()
 ]
 
+allowed_origin_regex = os.getenv("FINPULSE_CORS_ORIGIN_REGEX") or None
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
+    allow_origin_regex=allowed_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

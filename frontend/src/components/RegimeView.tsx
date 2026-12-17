@@ -65,11 +65,11 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
       {/* HMM Controls & Current Active State Banner */}
       <section className="surface-panel rounded-lg p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <Layers className="h-4 w-4 text-accent" />
-              Gaussian Hidden Markov Model regimes —{" "}
-              <span className="font-mono text-accent">{selectedSymbol}</span>
+          <div className="min-w-0">
+            <h2 className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-foreground">
+              <Layers className="h-4 w-4 shrink-0 text-accent" />
+              <span>Gaussian Hidden Markov Model regimes —</span>
+              <span className="whitespace-nowrap font-mono text-accent">{selectedSymbol}</span>
             </h2>
             <p className="mt-0.5 text-[11px] text-secondary">
               Baum-Welch EM + Viterbi decoding over daily return &amp; 10-day realized volatility observations.
@@ -115,10 +115,10 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
 
         {result ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs text-secondary">Current detected regime ({result.current_regime.as_of_date}):</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-secondary">Current regime ({result.current_regime.as_of_date}):</span>
               <span
-                className={`rounded-md border px-2.5 py-1 font-mono text-xs font-semibold ${regimeBadgeTone(
+                className={`whitespace-nowrap rounded-md border px-2.5 py-1 font-mono text-xs font-semibold ${regimeBadgeTone(
                   result.current_regime.state_id,
                   result.n_states
                 )}`}
@@ -192,7 +192,10 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
                       border: "1px solid rgba(148,163,184,0.28)",
                       borderRadius: 6,
                       fontSize: 11,
+                      color: "#f1f5f9",
                     }}
+                    labelStyle={{ color: "#94a3b8", fontFamily: "var(--font-mono)", marginBottom: 4 }}
+                    formatter={(val: number) => [formatPrice(val, currency), "Adjusted Close"]}
                   />
                   <Line
                     type="monotone"
@@ -239,7 +242,10 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
                         border: "1px solid rgba(148,163,184,0.28)",
                         borderRadius: 6,
                         fontSize: 11,
+                        color: "#f1f5f9",
                       }}
+                      labelStyle={{ color: "#94a3b8", fontFamily: "var(--font-mono)", marginBottom: 4 }}
+                      formatter={(val: number) => [`${val.toFixed(1)}%`, "Stress Prob"]}
                     />
                     <Area
                       type="monotone"

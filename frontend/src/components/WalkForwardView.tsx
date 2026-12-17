@@ -13,7 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { fetchWalkForward } from "@/lib/api";
-import { computePresetStartDate, formatCompactCurrency, formatRatio, formatSignedPct } from "@/lib/format";
+import { computePresetStartDate, formatCompactCurrency, formatEquity, formatRatio, formatSignedPct } from "@/lib/format";
 import type { StrategyDefinition, UniverseAsset, WalkForwardResult } from "@/lib/types";
 import type { DatePreset } from "./StrategyControlBar";
 
@@ -277,7 +277,10 @@ export function WalkForwardView({
                       border: "1px solid rgba(148,163,184,0.28)",
                       borderRadius: 6,
                       fontSize: 11,
+                      color: "#f1f5f9",
                     }}
+                    labelStyle={{ color: "#94a3b8", fontFamily: "var(--font-mono)", marginBottom: 4 }}
+                    formatter={(val: number, name: string) => [formatEquity(val, currency), name]}
                   />
                   <Area
                     type="monotone"

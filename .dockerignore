@@ -1,0 +1,30 @@
+# Git & IDE
+.git
+.gitignore
+.vscode
+.idea
+*.log
+
+# Python local venv & caches
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+
+# Local DuckDB database & dbt build artifacts (bootstrapped in container)
+data/*.duckdb
+data/*.duckdb.wal
+data/*.duckdb.tmp
+warehouse/target
+warehouse/logs
+warehouse/dbt_packages
+warehouse/.user.yml
+
+# Frontend local build artifacts & dependencies
+frontend/node_modules
+frontend/.next
+frontend/out
+frontend/.env*.local
+frontend/*.tsbuildinfo

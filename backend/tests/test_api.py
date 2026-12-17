@@ -131,3 +131,41 @@ def test_lakehouse_health_endpoint(seeded_db: Path) -> None:
     assert data["tables"]["clean_daily_prices"] == 160
     assert data["quality_summary"]["PASS"] == 1
     assert data["latest_run_id"] == "run-test-001"
+
+
+def test_ingest_endpoint_triggers_dbt_refresh(seeded_db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.routers import market as market_router
+    from pipeline.ingest import IngestionSummary
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    fake_summary = IngestionSummary(
+        run_id="run-mock-01",
+        status="SUCCESS",
+        tickers_requested=1,
+        tickers_succeeded=1,
+        rows_upserted=160,
+        quality_passed=True,
+        failed_symbols=[],
+        started_at=now,
+        finished_at=now,
+    )
+    called = {"dbt": 0}
+
+    def _fake_ingest(symbols, period="10y", db_path=None):
+        return fake_summary
+
+    def _fake_dbt(db_path):
+        called["dbt"] += 1
+        return True, None
+
+    monkeypatch.setattr(market_router, "ingest_symbols", _fake_ingest)
+    monkeypatch.setattr(market_router, "_refresh_dbt_marts", _fake_dbt)
+
+    client = TestClient(app)
+    resp = client.post("/api/ingest", json={"symbols": ["SPY"], "period": "1y"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["run_id"] == "run-mock-01"
+    assert body["dbt_refreshed"] is True
+    assert body["dbt_note"] is None
+    assert called["dbt"] == 1
