@@ -1,7 +1,8 @@
 "use client";
 
-import { AlertCircle, GitBranch, Loader2, Play } from "lucide-react";
+import { AlertCircle, Download, GitBranch, Loader2, Play } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { downloadCsv } from "@/lib/csv";
 import {
   Area,
   CartesianGrid,
@@ -307,8 +308,34 @@ export function WalkForwardView({
           </section>
 
           <section className="surface-panel overflow-hidden rounded-lg">
-            <div className="border-b border-border-subtle px-3.5 py-2.5 text-xs font-semibold text-foreground">
-              Walk-forward fold audit ({result.folds.length} folds)
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2 text-xs font-semibold text-foreground">
+              <span>Walk-forward fold audit ({result.folds.length} folds)</span>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv(
+                    `finpulse_wfo_${result.symbol}_${result.strategy_id}_${result.oos_end_date}.csv`,
+                    ["fold_id", "train_start", "train_end", "test_start", "test_end", "selected_params", "is_sharpe", "is_return_pct", "oos_sharpe", "oos_return_pct", "benchmark_return_pct"],
+                    result.folds.map((f) => [
+                      f.fold_id,
+                      f.train_start,
+                      f.train_end,
+                      f.test_start,
+                      f.test_end,
+                      JSON.stringify(f.selected_params),
+                      f.is_sharpe,
+                      f.is_return_pct,
+                      f.oos_sharpe,
+                      f.oos_return_pct,
+                      f.benchmark_return_pct,
+                    ])
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded border border-border-subtle bg-elevated px-2.5 py-1 text-[11px] font-medium text-secondary transition-colors hover:border-accent hover:text-foreground"
+              >
+                <Download className="h-3 w-3" aria-hidden="true" />
+                <span>Export CSV</span>
+              </button>
             </div>
             <div className="max-h-[300px] overflow-auto">
               <table className="w-full border-collapse text-left text-xs">

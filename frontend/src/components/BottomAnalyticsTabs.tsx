@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowUpDown, CheckCircle2, AlertTriangle, XCircle, Database } from "lucide-react";
+import { ArrowUpDown, CheckCircle2, AlertTriangle, XCircle, Database, Download } from "lucide-react";
 import { useMemo, useState } from "react";
+import { downloadCsv } from "@/lib/csv";
 import { formatEquity, formatPrice, formatSignedPct } from "@/lib/format";
 import type { BacktestResult, LakehouseHealth } from "@/lib/types";
 
@@ -114,6 +115,36 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
             <span>Lakehouse health</span>
           </button>
         </div>
+
+        {activeTab === "trades" && result && sortedTrades.length > 0 ? (
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsv(
+                `finpulse_trades_${result.symbol}_${result.strategy_id}_${result.end_date}.csv`,
+                ["trade_id", "status", "entry_date", "exit_date", "entry_price", "exit_price", "shares", "holding_days", "net_return_pct", "net_pnl", "entry_reason", "exit_reason"],
+                sortedTrades.map((t) => [
+                  t.trade_id,
+                  t.status,
+                  t.entry_date,
+                  t.exit_date,
+                  t.entry_price,
+                  t.exit_price,
+                  t.shares,
+                  t.holding_days,
+                  t.net_return_pct,
+                  t.net_pnl,
+                  t.entry_reason,
+                  t.exit_reason,
+                ])
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded border border-border-subtle bg-elevated px-2.5 py-1 text-[11px] font-medium text-secondary transition-colors hover:border-accent hover:text-foreground"
+          >
+            <Download className="h-3 w-3" aria-hidden="true" />
+            <span>Export CSV</span>
+          </button>
+        ) : null}
 
         {activeTab === "lakehouse" && lakehouse ? (
           <div className="flex items-center gap-1.5 text-[11px]">

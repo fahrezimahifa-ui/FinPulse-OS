@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowUpDown, Database, Loader2, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowUpDown, Database, Download, Loader2, TrendingDown, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { fetchDbtMarts } from "@/lib/api";
+import { downloadCsv } from "@/lib/csv";
 import { formatPrice, formatSignedPct } from "@/lib/format";
 import type { DbtMartsResponse } from "@/lib/types";
 
@@ -132,8 +133,42 @@ export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewPro
 
       {/* Full 25-Asset Gold Factor Scorecard (mart_asset_scorecard) */}
       <section className="surface-panel overflow-hidden rounded-lg">
-        <div className="border-b border-border-subtle px-3.5 py-2.5 text-xs font-semibold text-foreground">
-          Gold factor &amp; risk scorecard ({sortedRows.length} instruments — click any symbol to backtest)
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2 text-xs font-semibold text-foreground">
+          <span>Gold factor &amp; risk scorecard ({sortedRows.length} instruments — click any symbol to backtest)</span>
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsv(
+                `finpulse_dbt_gold_scorecard_${sortedRows[0]?.as_of_date ?? "latest"}.csv`,
+                ["symbol", "asset_name", "asset_class", "exchange", "currency", "as_of_date", "latest_close", "mom_1m_pct", "mom_3m_pct", "mom_1y_pct", "vol_21d_pct", "vol_63d_pct", "drawdown_52w_pct", "sharpe_1y", "hist_var_95_pct", "hist_cvar_95_pct", "hist_var_99_pct", "hist_cvar_99_pct", "trend_regime"],
+                sortedRows.map((r) => [
+                  r.symbol,
+                  r.asset_name,
+                  r.asset_class,
+                  r.exchange,
+                  r.currency,
+                  r.as_of_date,
+                  r.latest_close,
+                  r.mom_1m_pct,
+                  r.mom_3m_pct,
+                  r.mom_1y_pct,
+                  r.vol_21d_pct,
+                  r.vol_63d_pct,
+                  r.drawdown_52w_pct,
+                  r.sharpe_1y,
+                  r.hist_var_95_pct,
+                  r.hist_cvar_95_pct,
+                  r.hist_var_99_pct,
+                  r.hist_cvar_99_pct,
+                  r.trend_regime,
+                ])
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded border border-border-subtle bg-elevated px-2.5 py-1 text-[11px] font-medium text-secondary transition-colors hover:border-accent hover:text-foreground"
+          >
+            <Download className="h-3 w-3" aria-hidden="true" />
+            <span>Export CSV</span>
+          </button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">

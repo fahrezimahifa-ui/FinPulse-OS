@@ -3,6 +3,8 @@
 import { AlertCircle, Loader2, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -14,7 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import { fetchAssetRisk, fetchPortfolioRisk } from "@/lib/api";
-import { computePresetStartDate, formatCompactCurrency, formatRatio, formatSignedPct } from "@/lib/format";
+import { computePresetStartDate, formatCompactCurrency, formatEquity, formatRatio, formatSignedPct } from "@/lib/format";
 import type { AssetRiskResult, PortfolioRiskResult, UniverseAsset } from "@/lib/types";
 import type { DatePreset } from "./StrategyControlBar";
 
@@ -273,7 +275,9 @@ export function RiskPortfolioView({
                         border: "1px solid rgba(148,163,184,0.28)",
                         borderRadius: 6,
                         fontSize: 11,
+                        color: "#f1f5f9",
                       }}
+                      labelStyle={{ color: "#94a3b8", fontFamily: "var(--font-mono)", marginBottom: 4 }}
                       formatter={(val: number) => [`${val} days`, "Frequency"]}
                       labelFormatter={(lbl) => `Return bin ~${lbl}%`}
                     />
@@ -424,6 +428,71 @@ export function RiskPortfolioView({
                 </div>
               </div>
             </div>
+
+            {/* Portfolio Cumulative Equity Curve */}
+            {portRisk.equity_curve.length > 1 ? (
+              <div className="rounded-md border border-border-subtle bg-canvas/40 p-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-medium text-secondary">
+                    Cumulative portfolio growth ({portRisk.weighting === "inverse_vol" ? "Inverse-Vol" : "Equal Weight"} · {portRisk.symbols.length} assets)
+                  </span>
+                  <span className="font-mono text-muted tabular-nums">
+                    Start {formatEquity(portRisk.initial_capital)} → End{" "}
+                    <span className={portRisk.ending_equity >= portRisk.initial_capital ? "text-gain" : "text-loss"}>
+                      {formatEquity(portRisk.ending_equity)}
+                    </span>
+                  </span>
+                </div>
+                <div className="h-[180px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={portRisk.equity_curve} margin={{ top: 6, right: 20, left: 4, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="portEqFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#10b981" stopOpacity={0.22} />
+                          <stop offset="100%" stopColor="#10b981" stopOpacity={0.0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid stroke="rgba(148,163,184,0.08)" strokeDasharray="3 3" vertical={false} />
+                      <XAxis
+                        dataKey="date"
+                        tick={{ fill: "#64748b", fontSize: 10, fontFamily: "var(--font-mono)" }}
+                        tickLine={false}
+                        minTickGap={52}
+                        padding={{ left: 6, right: 16 }}
+                      />
+                      <YAxis
+                        tickFormatter={(v: number) => formatCompactCurrency(v)}
+                        tick={{ fill: "#64748b", fontSize: 10, fontFamily: "var(--font-mono)" }}
+                        tickLine={false}
+                        axisLine={false}
+                        width={62}
+                        domain={["auto", "auto"]}
+                      />
+                      <ReferenceLine y={portRisk.initial_capital} stroke="rgba(148,163,184,0.22)" strokeDasharray="2 4" />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#1c2533",
+                          border: "1px solid rgba(148,163,184,0.28)",
+                          borderRadius: 6,
+                          fontSize: 11,
+                          color: "#f1f5f9",
+                        }}
+                        labelStyle={{ color: "#94a3b8", fontFamily: "var(--font-mono)", marginBottom: 4 }}
+                        formatter={(val: number) => [formatEquity(val), "Portfolio Equity"]}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="portfolio_equity"
+                        stroke="#10b981"
+                        strokeWidth={1.8}
+                        fill="url(#portEqFill)"
+                        isAnimationActive={false}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            ) : null}
 
             {/* Allocations + Correlation Matrix */}
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
