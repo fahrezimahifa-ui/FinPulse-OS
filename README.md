@@ -6,6 +6,8 @@
 
 `FinPulse OS` is an end-to-end, cross-domain quantitative research platform unifying **Quantitative Finance**, **Modern Data Engineering (`DuckDB + dbt`)**, and **Full-Stack Software Engineering (`FastAPI + Next.js/TypeScript + Docker`)** in a single, zero-API-key reproducible monorepo.
 
+> **Deep-Dive Handbook:** Read [**docs/ARCHITECTURE_AND_THEORY.md**](docs/ARCHITECTURE_AND_THEORY.md) for the complete architecture walkthrough, full LaTeX finance & statistical theory with worked examples, 5 Mermaid diagrams, **14 Architecture Decision Records (ADRs)** explaining rejected alternatives, honest limitations, and a quick-reference glossary.
+
 ---
 
 ## Architecture
