@@ -4,6 +4,9 @@
 .vscode
 .idea
 *.log
+.env
+.env.*
+!.env.example
 
 # Python local venv & caches
 .venv

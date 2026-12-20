@@ -27,6 +27,11 @@ frontend/.env*.local
 frontend/npm-debug.log*
 frontend/*.tsbuildinfo
 
+# Environment files
+.env
+.env.*
+!.env.example
+
 # OS / Editor
 .DS_Store
 Thumbs.db

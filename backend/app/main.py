@@ -18,7 +18,7 @@ from app.routers import analytics, backtest, market
 
 app = FastAPI(
     title="FinPulse OS API",
-    version="0.3.0",
+    version="1.0.0",
     description="Live DuckDB + dbt market lakehouse, leak-free backtesting, VaR/CVaR portfolio risk, Walk-Forward Optimization, and HMM regime detection API.",
 )
 
@@ -49,4 +49,4 @@ app.include_router(analytics.router)
 
 @app.get("/")
 def root() -> dict[str, str]:
-    return {"service": "FinPulse OS API", "version": "0.3.0", "docs": "/docs"}
+    return {"service": "FinPulse OS API", "version": "1.0.0", "docs": "/docs"}
