@@ -1,8 +1,12 @@
 "use client";
 
 import {
-  Activity,
   AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Database,
   GitBranch,
   Layers,
@@ -10,7 +14,8 @@ import {
   Menu,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
+  TrendingDown,
+  TrendingUp,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -40,17 +45,60 @@ import { WatchlistRail } from "./WatchlistRail";
 
 type ResearchMode = "backtest" | "risk" | "walk_forward" | "regimes" | "dbt_marts";
 
-const RESEARCH_MODES: Array<{
+interface ModeNavItem {
   id: ResearchMode;
   label: string;
+  section: string;
   icon: typeof LineChartIcon;
+}
+
+const BACKTEST_ITEM: ModeNavItem = {
+  id: "backtest",
+  label: "Backtest",
+  section: "Workbench",
+  icon: LineChartIcon,
+};
+
+const NAV_GROUPS: Array<{
+  id: "quant" | "lakehouse";
+  title: string;
+  items: ModeNavItem[];
 }> = [
-  { id: "backtest", label: "Backtest", icon: LineChartIcon },
-  { id: "risk", label: "Risk & Portfolio", icon: ShieldAlert },
-  { id: "walk_forward", label: "Walk-Forward", icon: GitBranch },
-  { id: "regimes", label: "HMM Regimes", icon: Layers },
-  { id: "dbt_marts", label: "dbt Gold Marts", icon: Database },
+  {
+    id: "quant",
+    title: "Quantitative",
+    items: [
+      { id: "walk_forward", label: "Walk-forward", section: "Quantitative", icon: GitBranch },
+      { id: "regimes", label: "HMM regimes", section: "Quantitative", icon: Layers },
+    ],
+  },
+  {
+    id: "lakehouse",
+    title: "Lakehouse",
+    items: [
+      { id: "risk", label: "Risk & portfolio", section: "Lakehouse", icon: ShieldAlert },
+      { id: "dbt_marts", label: "dbt Gold marts", section: "Lakehouse", icon: Database },
+    ],
+  },
 ];
+
+const ALL_MODES: ModeNavItem[] = [BACKTEST_ITEM, ...NAV_GROUPS.flatMap((g) => g.items)];
+
+function BrandMark() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
+      <rect width="24" height="24" rx="7" fill="#1E448A" />
+      <path
+        d="M5.5 14.5L9.25 10.5L12.75 13.5L18.5 7.5"
+        stroke="#F4F6FA"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="18.5" cy="7.5" r="1.75" fill="#38BDF8" />
+    </svg>
+  );
+}
 
 function defaultParamsFor(strategy?: StrategyDefinition): Record<string, number> {
   if (!strategy) return { fast_window: 20, slow_window: 50 };
@@ -89,6 +137,11 @@ export function TerminalWorkspace() {
   const [ingestBanner, setIngestBanner] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<"quant" | "lakehouse", boolean>>({
+    quant: true,
+    lakehouse: true,
+  });
 
   const initializedRef = useRef(false);
 
@@ -96,6 +149,8 @@ export function TerminalWorkspace() {
     () => universe.find((a) => a.symbol === selectedSymbol) ?? null,
     [universe, selectedSymbol]
   );
+
+  const activeNav = ALL_MODES.find((m) => m.id === mode) ?? BACKTEST_ITEM;
 
   const executeBacktest = useCallback(
     async (overrides?: {
@@ -211,6 +266,7 @@ export function TerminalWorkspace() {
 
   function handleModeChange(nextMode: ResearchMode) {
     setMode(nextMode);
+    setMobileRailOpen(false);
     if (
       nextMode === "backtest" &&
       selectedSymbol &&
@@ -261,7 +317,7 @@ export function TerminalWorkspace() {
     setIngestBanner(null);
     try {
       const summary = await triggerMarketIngest("10y");
-      const dbtSuffix = summary.dbt_refreshed ? " · dbt Gold marts rebuilt" : "";
+      const dbtSuffix = summary.dbt_refreshed ? " and dbt Gold marts rebuilt" : "";
       setIngestBanner(
         `Synced ${summary.tickers_succeeded}/${summary.tickers_requested} tickers (${summary.rows_upserted.toLocaleString()} clean bars)${dbtSuffix}`
       );
@@ -284,170 +340,287 @@ export function TerminalWorkspace() {
 
   const chg1d = selectedAsset?.change_1d_pct ?? null;
 
-  return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-foreground">
-      {/* Top Command Bar */}
-      <header className="sticky top-0 z-30 flex h-13 items-center justify-between gap-3 border-b border-border-subtle bg-surface/95 px-3.5 backdrop-blur">
-        <div className="flex min-w-0 items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setMobileRailOpen(true)}
-            aria-label="Open market watchlist"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border-subtle bg-elevated text-foreground lg:hidden"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
+  const renderNavItem = (item: ModeNavItem, isMobile: boolean, isTreeChild = false) => {
+    const Icon = item.icon;
+    const isActive = mode === item.id;
+    const isCompact = collapsed && !isMobile;
 
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-accent/15 text-accent ring-1 ring-accent/35">
-              <Activity className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <span className="text-sm font-semibold tracking-tight text-foreground">
-              FinPulse OS
-            </span>
+    return (
+      <button
+        key={item.id}
+        type="button"
+        data-mode={item.id}
+        title={isCompact ? item.label : undefined}
+        onClick={() => handleModeChange(item.id)}
+        aria-current={isActive ? "page" : undefined}
+        className={`tap-press group flex w-full items-center rounded-[8px] text-[13px] cursor-pointer ${
+          isMobile ? "min-h-[42px]" : "h-8.5"
+        } ${
+          isCompact
+            ? "justify-center px-0"
+            : isTreeChild
+            ? "gap-2.5 pl-3 pr-2.5"
+            : "gap-2.5 px-2.5"
+        } ${
+          isActive
+            ? "bg-elevated text-foreground font-medium ring-1 ring-white/[0.08]"
+            : "text-secondary font-normal hover:bg-white/[0.04] hover:text-foreground"
+        }`}
+      >
+        <Icon
+          className={`h-4 w-4 shrink-0 ${
+            isActive ? "text-accent" : "text-muted group-hover:text-foreground"
+          }`}
+          strokeWidth={1.7}
+        />
+        {!isCompact && <span className="truncate">{item.label}</span>}
+      </button>
+    );
+  };
+
+  const renderSidebar = (isMobile = false) => {
+    const isCompact = collapsed && !isMobile;
+    return (
+      <div className="flex h-full flex-col bg-[var(--bg-sidebar)]">
+        {/* Brand Row + Collapse Toggle */}
+        <div
+          className={`flex h-14 shrink-0 items-center ${
+            isCompact ? "justify-center px-2" : "justify-between px-4"
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <BrandMark />
+            {!isCompact && (
+              <span className="truncate text-[14.5px] font-semibold tracking-[-0.02em] text-foreground">
+                FinPulse OS
+              </span>
+            )}
           </div>
-
-          <span className="hidden h-4 w-px bg-border-subtle sm:inline-block" aria-hidden="true" />
-
-          {selectedAsset ? (
-            <div className="flex min-w-0 items-baseline gap-2">
-              <span className="font-mono text-xs font-semibold text-accent">
-                {selectedAsset.symbol}
-              </span>
-              <span className="hidden max-w-[200px] truncate text-xs text-secondary md:inline">
-                {selectedAsset.name}
-              </span>
-              <span className="font-mono text-xs font-medium text-foreground tabular-nums">
-                {formatPrice(selectedAsset.latest_close, selectedAsset.currency)}
-              </span>
-              <span
-                className={`hidden font-mono text-xs tabular-nums sm:inline ${
-                  chg1d === null
-                    ? "text-muted"
-                    : chg1d >= 0
-                      ? "text-gain"
-                      : "text-loss"
-                }`}
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={() => setMobileRailOpen(false)}
+              aria-label="Close navigation menu"
+              className="flex h-10 w-10 items-center justify-center rounded-[8px] text-secondary hover:bg-white/[0.06] hover:text-foreground cursor-pointer"
+            >
+              <X className="h-4.5 w-4.5" strokeWidth={1.75} />
+            </button>
+          ) : (
+            !isCompact && (
+              <button
+                type="button"
+                onClick={() => setCollapsed(true)}
+                aria-label="Collapse sidebar"
+                className="tap-press flex h-7 w-7 items-center justify-center rounded-[7px] border border-border-subtle bg-surface text-muted hover:text-foreground cursor-pointer"
               >
-                {formatSignedPct(chg1d)}
-              </span>
-            </div>
-          ) : null}
+                <ChevronsLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            )
+          )}
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {lakehouse ? (
-            <div className="hidden items-center gap-1.5 rounded-md border border-border-subtle bg-canvas px-2.5 py-1 text-[11px] text-secondary md:flex">
-              <ShieldCheck className="h-3.5 w-3.5 text-gain" aria-hidden="true" />
-              <span className="font-mono tabular-nums">
-                DuckDB · {lakehouse.tables.clean_daily_prices.toLocaleString()} bars
-              </span>
-              <span className="text-muted">({lakehouse.tables.latest_date ?? "empty"})</span>
-            </div>
-          ) : null}
+        {isCompact && !isMobile && (
+          <div className="flex justify-center pb-2">
+            <button
+              type="button"
+              onClick={() => setCollapsed(false)}
+              aria-label="Expand sidebar"
+              className="tap-press flex h-7 w-7 items-center justify-center rounded-[7px] border border-border-subtle bg-surface text-muted hover:text-foreground cursor-pointer"
+            >
+              <ChevronsRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={handleRefreshMarketData}
-            disabled={ingesting}
-            aria-busy={ingesting}
-            aria-label={ingesting ? "Syncing market data" : "Refresh market data"}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-elevated px-2.5 text-xs font-medium text-foreground transition-colors hover:border-accent disabled:opacity-60"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${ingesting ? "animate-spin text-accent" : "text-secondary"}`}
-              aria-hidden="true"
-            />
-            <span className="hidden sm:inline">{ingesting ? "Syncing…" : "Refresh data"}</span>
-          </button>
-        </div>
-      </header>
+        {/* Grouped Tree-Indented Research Modules */}
+        <nav
+          aria-label="Research modules"
+          className={`shrink-0 border-b border-border-subtle ${
+            isCompact ? "px-2.5 pb-3 pt-1 space-y-2" : "px-3 pb-3 pt-1 space-y-3"
+          }`}
+        >
+          <div>{renderNavItem(BACKTEST_ITEM, isMobile, false)}</div>
 
-      {/* Main Split Shell */}
-      <div className="grid flex-1 grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]">
-        {/* Desktop Left Watchlist Rail */}
-        <div className="hidden h-[calc(100vh-52px)] lg:sticky lg:top-13 lg:block">
+          {NAV_GROUPS.map((group) => {
+            const isOpen = openGroups[group.id];
+            if (isCompact) {
+              return (
+                <div key={group.id} className="space-y-1 border-t border-border-subtle pt-2">
+                  {group.items.map((item) => renderNavItem(item, isMobile, false))}
+                </div>
+              );
+            }
+            return (
+              <div key={group.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))
+                  }
+                  aria-expanded={isOpen}
+                  className="flex w-full items-center gap-1.5 px-2.5 py-0.5 text-[11.5px] font-medium text-muted hover:text-foreground cursor-pointer"
+                >
+                  <span>{group.title}</span>
+                  {isOpen ? (
+                    <ChevronDown className="h-3 w-3 opacity-75" strokeWidth={1.8} />
+                  ) : (
+                    <ChevronRight className="h-3 w-3 opacity-75" strokeWidth={1.8} />
+                  )}
+                </button>
+                {isOpen && (
+                  <div className="panel-enter ml-3.5 border-l border-white/[0.08] pl-2 space-y-0.5">
+                    {group.items.map((item) => renderNavItem(item, isMobile, true))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* Integrated Market Watchlist (when expanded) */}
+        {!isCompact ? (
           <WatchlistRail
             assets={universe}
             selectedSymbol={selectedSymbol}
             onSelect={handleSelectSymbol}
             loading={bootLoading}
           />
-        </div>
-
-        {/* Mobile Watchlist Drawer */}
-        {mobileRailOpen ? (
-          <div
-            className="fixed inset-0 z-50 flex lg:hidden"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Market watchlist"
-          >
-            <div
-              className="fixed inset-0 bg-black/70 backdrop-blur-xs"
-              onClick={() => setMobileRailOpen(false)}
-            />
-            <div className="relative z-10 flex h-full w-[300px] max-w-[85vw] flex-col bg-surface shadow-2xl">
-              <div className="flex items-center justify-between border-b border-border-subtle px-3 py-2.5">
-                <span className="text-xs font-semibold text-foreground">Market universe</span>
-                <button
-                  type="button"
-                  onClick={() => setMobileRailOpen(false)}
-                  aria-label="Close watchlist"
-                  className="rounded p-1 text-secondary hover:bg-elevated hover:text-foreground"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-hidden">
-                <WatchlistRail
-                  assets={universe}
-                  selectedSymbol={selectedSymbol}
-                  onSelect={handleSelectSymbol}
-                  loading={bootLoading}
-                />
-              </div>
-            </div>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-end pb-4">
+            <span
+              title={selectedSymbol}
+              className="rounded-[6px] bg-elevated px-1.5 py-1 font-mono text-[10px] font-medium text-accent"
+            >
+              {selectedSymbol.slice(0, 4)}
+            </span>
           </div>
-        ) : null}
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex min-h-screen w-full overflow-x-clip bg-canvas text-foreground">
+      {/* Desktop Sticky Collapsible Unified Sidebar */}
+      <aside
+        className={`hidden shrink-0 border-r border-border-subtle lg:sticky lg:top-0 lg:block lg:h-screen transition-[width] duration-150 ${
+          collapsed ? "w-[68px]" : "w-[256px]"
+        }`}
+      >
+        {renderSidebar(false)}
+      </aside>
+
+      {/* Mobile & Tablet Drawer */}
+      {mobileRailOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation and market watchlist"
+        >
+          <div
+            className="backdrop-enter fixed inset-0 bg-black/70 backdrop-blur-[2px]"
+            onClick={() => setMobileRailOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="drawer-enter relative z-10 flex h-full w-[288px] max-w-[85vw] flex-col border-r border-border-subtle shadow-2xl">
+            {renderSidebar(true)}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Main Content Shell */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Crisp Single-Line 56px Sticky Top Header (zero wrapping on Tablet/Phone) */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border-subtle bg-canvas/90 px-4 backdrop-blur-md sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileRailOpen(true)}
+              aria-label="Open navigation menu"
+              className="tap-press flex h-11 w-11 -ml-2 shrink-0 items-center justify-center rounded-[8px] text-secondary hover:bg-surface hover:text-foreground lg:hidden cursor-pointer"
+            >
+              <Menu className="h-5 w-5" strokeWidth={1.7} />
+            </button>
+
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+              <span className="hidden text-muted sm:inline">{activeNav.section}</span>
+              <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted/70 sm:inline" strokeWidth={1.7} />
+              <h1 className="truncate font-medium tracking-[-0.01em] text-foreground">
+                {activeNav.label}
+              </h1>
+            </nav>
+
+            {selectedAsset ? (
+              <>
+                <span className="hidden h-3.5 w-px bg-border-strong sm:inline-block" aria-hidden="true" />
+                <div className="flex shrink-0 items-center gap-2 text-[12.5px]">
+                  <span className="font-mono font-medium text-accent">{selectedAsset.symbol}</span>
+                  <span className="font-medium text-foreground tabular-nums">
+                    {formatPrice(selectedAsset.latest_close, selectedAsset.currency)}
+                  </span>
+                  <span
+                    className={`hidden items-center gap-0.5 tabular-nums sm:inline-flex ${
+                      chg1d === null
+                        ? "text-muted"
+                        : chg1d >= 0
+                        ? "text-gain"
+                        : "text-loss"
+                    }`}
+                  >
+                    {chg1d !== null && chg1d >= 0 ? (
+                      <TrendingUp className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                    ) : chg1d !== null ? (
+                      <TrendingDown className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                    ) : null}
+                    {formatSignedPct(chg1d)}
+                  </span>
+                </div>
+              </>
+            ) : null}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-3">
+            {lakehouse ? (
+              <div
+                title={`DuckDB lakehouse updated through ${lakehouse.tables.latest_date ?? "n/a"}`}
+                className="hidden items-center gap-1.5 text-[12px] text-secondary xl:inline-flex"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-gain" strokeWidth={1.8} />
+                <span className="tabular-nums">
+                  {lakehouse.tables.clean_daily_prices.toLocaleString()} DuckDB bars
+                </span>
+              </div>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={handleRefreshMarketData}
+              disabled={ingesting}
+              aria-busy={ingesting}
+              aria-label={ingesting ? "Syncing market data" : "Refresh market data"}
+              className="btn-secondary inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[12px] font-medium"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 shrink-0 ${ingesting ? "animate-spin text-accent" : "text-secondary"}`}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">{ingesting ? "Syncing…" : "Refresh"}</span>
+            </button>
+          </div>
+        </header>
 
         {/* Main Research Canvas */}
-        <main className="min-w-0 space-y-3.5 p-3.5 lg:p-4">
-          {/* Mode Navigation Bar */}
-          <nav
-            aria-label="Research modules"
-            className="flex items-center gap-1 overflow-x-auto border-b border-border-subtle pb-2.5"
-          >
-            {RESEARCH_MODES.map((m) => {
-              const Icon = m.icon;
-              const active = mode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => handleModeChange(m.id)}
-                  aria-current={active ? "page" : undefined}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-elevated text-accent ring-1 ring-accent/45"
-                      : "text-secondary hover:bg-surface hover:text-foreground"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{m.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-
+        <main key={mode} className="view-enter mx-auto w-full max-w-[1320px] flex-1 space-y-4 px-4 py-6 sm:px-6">
           {ingestBanner ? (
-            <div className="flex items-center justify-between rounded-md border border-gain/35 bg-gain/10 px-3 py-2 text-xs text-gain">
+            <div className="panel-enter flex items-center justify-between gap-3 rounded-[10px] bg-gain/12 px-4 py-2.5 text-[12.5px] text-gain">
               <span>{ingestBanner}</span>
               <button
                 type="button"
                 onClick={() => setIngestBanner(null)}
                 aria-label="Dismiss notification"
-                className="text-gain/80 hover:text-gain"
+                className="text-gain/80 hover:text-gain cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -457,26 +630,25 @@ export function TerminalWorkspace() {
           {bootError ? (
             <div
               role="alert"
-              className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-lg border-loss/40 p-4"
+              className="surface-panel flex flex-wrap items-center justify-between gap-3 p-5"
             >
               <div className="flex items-start gap-2.5">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-loss" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-loss" strokeWidth={1.75} />
                 <div>
-                  <p className="text-xs font-semibold text-foreground">Backend connection failed</p>
-                  <p className="mt-0.5 text-xs text-secondary">{bootError}</p>
+                  <p className="text-[13.5px] font-medium text-foreground">Backend connection failed</p>
+                  <p className="mt-0.5 text-[12.5px] text-secondary">{bootError}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => void loadBootstrap()}
-                className="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-canvas hover:opacity-90"
+                className="btn-primary px-3.5 py-2 text-[12.5px] font-medium"
               >
                 Retry connection
               </button>
             </div>
           ) : null}
 
-          {/* Mode 1: Backtest Workbench */}
           {mode === "backtest" ? (
             <>
               <StrategyControlBar
@@ -501,7 +673,7 @@ export function TerminalWorkspace() {
               {backtestError ? (
                 <div
                   role="alert"
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-loss/40 bg-loss/10 px-3.5 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-loss/12 px-4 py-3 text-[12.5px]"
                 >
                   <div className="flex items-center gap-2 text-foreground">
                     <AlertCircle className="h-4 w-4 shrink-0 text-loss" />
@@ -510,7 +682,7 @@ export function TerminalWorkspace() {
                   <button
                     type="button"
                     onClick={() => void executeBacktest()}
-                    className="rounded border border-loss/50 px-2.5 py-1 text-xs font-medium text-foreground hover:bg-loss/20"
+                    className="btn-secondary px-3 py-1 text-[12px] font-medium"
                   >
                     Retry
                   </button>
@@ -519,6 +691,7 @@ export function TerminalWorkspace() {
 
               <KpiRibbon
                 metrics={result?.metrics ?? null}
+                equityCurve={result?.equity_curve ?? []}
                 currency={result?.currency ?? selectedAsset?.currency ?? "USD"}
                 loading={running || bootLoading}
               />
@@ -529,7 +702,6 @@ export function TerminalWorkspace() {
             </>
           ) : null}
 
-          {/* Mode 2: Risk & Portfolio (Phase 2) */}
           {mode === "risk" ? (
             <RiskPortfolioView
               selectedSymbol={selectedSymbol}
@@ -539,7 +711,6 @@ export function TerminalWorkspace() {
             />
           ) : null}
 
-          {/* Mode 3: Walk-Forward Optimization (Phase 3) */}
           {mode === "walk_forward" ? (
             <WalkForwardView
               selectedSymbol={selectedSymbol}
@@ -553,12 +724,10 @@ export function TerminalWorkspace() {
             />
           ) : null}
 
-          {/* Mode 4: Gaussian HMM Market Regimes (Phase 3) */}
           {mode === "regimes" ? (
             <RegimeView selectedSymbol={selectedSymbol} selectedAsset={selectedAsset} />
           ) : null}
 
-          {/* Mode 5: dbt Gold Medallion Marts (Phase 2) */}
           {mode === "dbt_marts" ? (
             <DbtMartsView onJumpToSymbol={handleJumpToSymbolFromMarts} refreshKey={refreshKey} />
           ) : null}

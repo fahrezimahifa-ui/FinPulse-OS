@@ -47,16 +47,13 @@ export function StrategyControlBar({
   const activeStrategy = strategies.find((s) => s.id === selectedStrategyId);
 
   return (
-    <section
-      aria-label="Backtest strategy configuration"
-      className="surface-panel rounded-lg p-3"
-    >
-      <div className="flex flex-wrap items-end gap-3">
+    <section aria-label="Backtest strategy configuration" className="surface-panel p-5">
+      <div className="flex flex-wrap items-end gap-2.5">
         {/* Strategy Selector */}
-        <div className="min-w-[200px] flex-1 sm:max-w-[230px]">
+        <div className="min-w-[230px] flex-1 xl:max-w-[258px]">
           <label
             htmlFor="strategy-select"
-            className="mb-1 block text-[11px] font-medium text-secondary"
+            className="mb-1.5 block text-[11.5px] font-medium text-muted"
           >
             Strategy model
           </label>
@@ -64,20 +61,24 @@ export function StrategyControlBar({
             id="strategy-select"
             value={selectedStrategyId}
             onChange={(e) => onStrategyChange(e.target.value)}
-            className="h-9 w-full rounded-md border border-border-subtle bg-canvas px-2.5 text-xs font-medium text-foreground focus:border-accent focus:outline-none"
+            className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 pr-6 text-[12px] font-medium text-foreground focus:border-border-strong focus:outline-none"
           >
-            {strategies.map((s) => (
-              <option key={s.id} value={s.id} className="bg-surface text-foreground">
-                {s.name} ({s.category})
-              </option>
-            ))}
+            {strategies.length === 0 ? (
+              <option value={selectedStrategyId}>Loading strategy…</option>
+            ) : (
+              strategies.map((s) => (
+                <option key={s.id} value={s.id} className="bg-surface text-foreground">
+                  {s.name} ({s.category})
+                </option>
+              ))
+            )}
           </select>
         </div>
 
         {/* Date Window Preset */}
         <div>
-          <span className="mb-1 block text-[11px] font-medium text-secondary">Window</span>
-          <div className="inline-flex h-9 rounded-md border border-border-subtle bg-canvas p-0.5">
+          <span className="mb-1.5 block text-[11.5px] font-medium text-muted">Window</span>
+          <div className="inline-flex h-9 items-center gap-0.5 rounded-[8px] border border-border-subtle bg-canvas p-0.5">
             {PRESETS.map((preset) => {
               const active = datePreset === preset;
               return (
@@ -85,10 +86,10 @@ export function StrategyControlBar({
                   key={preset}
                   type="button"
                   onClick={() => onDatePresetChange(preset)}
-                  className={`rounded px-2.5 font-mono text-xs font-medium transition-colors ${
+                  className={`tap-press h-full rounded-[6px] px-2.5 text-[12px] font-medium tabular-nums cursor-pointer ${
                     active
-                      ? "bg-elevated text-accent ring-1 ring-accent/40"
-                      : "text-secondary hover:text-foreground"
+                      ? "bg-elevated text-foreground"
+                      : "text-muted hover:text-foreground"
                   }`}
                 >
                   {preset}
@@ -98,40 +99,51 @@ export function StrategyControlBar({
           </div>
         </div>
 
-        {/* Dynamic Strategy Parameters */}
-        {activeStrategy?.parameters.map((spec) => {
-          const val = params[spec.key] ?? spec.default;
-          return (
-            <div key={spec.key} className="w-[104px]">
-              <label
-                htmlFor={`param-${spec.key}`}
-                className="mb-1 block truncate text-[11px] font-medium text-secondary"
-              >
-                {spec.label}
-              </label>
-              <input
-                id={`param-${spec.key}`}
-                type="number"
-                min={spec.min}
-                max={spec.max}
-                step={spec.step}
-                value={Number.isNaN(val) ? "" : val}
-                onChange={(e) => {
-                  const parsed = spec.type === "int" ? parseInt(e.target.value, 10) : parseFloat(e.target.value);
-                  if (!Number.isNaN(parsed)) onParamChange(spec.key, parsed);
-                }}
-                className="h-9 w-full rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-foreground tabular-nums focus:border-accent focus:outline-none"
-              />
+        {/* Dynamic Strategy Parameters (reserve 2 slots during bootstrap to prevent CLS) */}
+        {activeStrategy ? (
+          activeStrategy.parameters.map((spec) => {
+            const val = params[spec.key] ?? spec.default;
+            return (
+              <div key={spec.key} className="w-[88px]">
+                <label
+                  htmlFor={`param-${spec.key}`}
+                  className="mb-1.5 block truncate text-[11.5px] font-medium text-muted"
+                >
+                  {spec.label}
+                </label>
+                <input
+                  id={`param-${spec.key}`}
+                  type="number"
+                  min={spec.min}
+                  max={spec.max}
+                  step={spec.step}
+                  value={Number.isNaN(val) ? "" : val}
+                  onChange={(e) => {
+                    const parsed =
+                      spec.type === "int" ? parseInt(e.target.value, 10) : parseFloat(e.target.value);
+                    if (!Number.isNaN(parsed)) onParamChange(spec.key, parsed);
+                  }}
+                  className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums focus:border-border-strong focus:outline-none"
+                />
+              </div>
+            );
+          })
+        ) : (
+          <>
+            <div className="w-[88px]">
+              <span className="mb-1.5 block text-[11.5px] font-medium text-muted">Fast window</span>
+              <div className="skeleton h-9 w-full rounded-[8px]" />
             </div>
-          );
-        })}
+            <div className="w-[88px]">
+              <span className="mb-1.5 block text-[11.5px] font-medium text-muted">Slow window</span>
+              <div className="skeleton h-9 w-full rounded-[8px]" />
+            </div>
+          </>
+        )}
 
-        {/* Friction & Capital Controls */}
-        <div className="w-[108px]">
-          <label
-            htmlFor="input-capital"
-            className="mb-1 block text-[11px] font-medium text-secondary"
-          >
+        {/* Capital & Friction */}
+        <div className="w-[96px]">
+          <label htmlFor="input-capital" className="mb-1.5 block text-[11.5px] font-medium text-muted">
             Capital ({currency})
           </label>
           <input
@@ -144,12 +156,12 @@ export function StrategyControlBar({
               const v = parseFloat(e.target.value);
               if (!Number.isNaN(v) && v > 0) onInitialCapitalChange(v);
             }}
-            className="h-9 w-full rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-foreground tabular-nums focus:border-accent focus:outline-none"
+            className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums focus:border-border-strong focus:outline-none"
           />
         </div>
 
-        <div className="w-[82px]">
-          <label htmlFor="input-fee" className="mb-1 block text-[11px] font-medium text-secondary">
+        <div className="w-[70px]">
+          <label htmlFor="input-fee" className="mb-1.5 block text-[11.5px] font-medium text-muted">
             Fee (bps)
           </label>
           <input
@@ -163,15 +175,12 @@ export function StrategyControlBar({
               const v = parseFloat(e.target.value);
               if (!Number.isNaN(v) && v >= 0) onFeeBpsChange(v);
             }}
-            className="h-9 w-full rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-foreground tabular-nums focus:border-accent focus:outline-none"
+            className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums focus:border-border-strong focus:outline-none"
           />
         </div>
 
-        <div className="w-[90px]">
-          <label
-            htmlFor="input-slippage"
-            className="mb-1 block text-[11px] font-medium text-secondary"
-          >
+        <div className="w-[70px]">
+          <label htmlFor="input-slippage" className="mb-1.5 block text-[11.5px] font-medium text-muted">
             Slip (bps)
           </label>
           <input
@@ -185,18 +194,18 @@ export function StrategyControlBar({
               const v = parseFloat(e.target.value);
               if (!Number.isNaN(v) && v >= 0) onSlippageBpsChange(v);
             }}
-            className="h-9 w-full rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-foreground tabular-nums focus:border-accent focus:outline-none"
+            className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums focus:border-border-strong focus:outline-none"
           />
         </div>
 
-        {/* Execute CTA */}
+        {/* Crisp White Monochrome Execute CTA */}
         <div className="ml-auto">
           <button
             type="button"
             onClick={onRun}
             disabled={running}
             aria-busy={running}
-            className="inline-flex h-9 min-w-[132px] items-center justify-center gap-1.5 rounded-md bg-accent px-3.5 text-xs font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            className="btn-primary inline-flex h-9 min-w-[124px] items-center justify-center gap-1.5 whitespace-nowrap px-3.5 text-[12.5px] font-medium"
           >
             {running ? (
               <>
@@ -213,13 +222,17 @@ export function StrategyControlBar({
         </div>
       </div>
 
-      {activeStrategy ? (
-        <p className="mt-2.5 border-t border-border-subtle pt-2 text-[11px] text-secondary">
-          {activeStrategy.summary} Signals evaluated at bar{" "}
-          <span className="font-mono text-foreground">t</span> close and filled strictly at bar{" "}
-          <span className="font-mono text-foreground">t+1</span> open.
-        </p>
-      ) : null}
+      <div className="mt-3 min-h-[29px] border-t border-border-subtle pt-3 text-[12px] text-muted">
+        {activeStrategy ? (
+          <p>
+            {activeStrategy.summary} Signals evaluate at bar{" "}
+            <span className="font-mono text-secondary">t</span> close and fill strictly at bar{" "}
+            <span className="font-mono text-secondary">t+1</span> open.
+          </p>
+        ) : (
+          <div className="skeleton h-4 w-3/4 rounded-[4px]" />
+        )}
+      </div>
     </section>
   );
 }

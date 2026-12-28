@@ -1,96 +1,229 @@
 "use client";
 
+import { useMemo } from "react";
+import { ShieldCheck, TrendingDown, TrendingUp } from "lucide-react";
 import { formatCompactCurrency, formatRatio, formatSignedPct } from "@/lib/format";
-import type { BacktestMetrics } from "@/lib/types";
+import type { BacktestMetrics, EquityPoint } from "@/lib/types";
+import {
+  DotMatrixSparkline,
+  DottedHeroBarChart,
+  HatchedProgressBar,
+  MicroTickSparkline,
+} from "./MicroCharts";
 
 interface KpiRibbonProps {
   metrics: BacktestMetrics | null;
+  equityCurve: EquityPoint[];
   currency?: string;
   loading: boolean;
 }
 
-export function KpiRibbon({ metrics, currency = "USD", loading }: KpiRibbonProps) {
+function sampleSeries<T>(arr: T[], count: number): T[] {
+  if (arr.length <= count) return arr;
+  const out: T[] = [];
+  for (let i = 0; i < count; i++) {
+    const idx = Math.min(arr.length - 1, Math.round((i / (count - 1)) * (arr.length - 1)));
+    out.push(arr[idx]);
+  }
+  return out;
+}
+
+export function KpiRibbon({
+  metrics,
+  equityCurve,
+  currency = "USD",
+  loading,
+}: KpiRibbonProps) {
+  const heroSample = useMemo(() => sampleSeries(equityCurve, 18), [equityCurve]);
+  const heroValues = useMemo(
+    () => heroSample.map((pt) => pt.strategy_equity),
+    [heroSample]
+  );
+  const heroLabels = useMemo(
+    () => heroSample.map((pt) => `${pt.date}: ${formatCompactCurrency(pt.strategy_equity, currency)}`),
+    [heroSample, currency]
+  );
+
+  const drawdownSample = useMemo(
+    () => sampleSeries(equityCurve, 16).map((pt) => Math.abs(pt.strategy_drawdown_pct)),
+    [equityCurve]
+  );
+
   if (loading && !metrics) {
     return (
-      <div className="surface-panel grid grid-cols-2 divide-x divide-y divide-border-subtle rounded-lg sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
-        {Array.from({ length: 6 }).map((_, idx) => (
-          <div key={idx} className="p-3">
-            <div className="h-3 w-20 animate-pulse rounded bg-elevated" />
-            <div className="mt-2 h-6 w-24 animate-pulse rounded bg-elevated" />
-            <div className="mt-1.5 h-3 w-28 animate-pulse rounded bg-elevated/60" />
-          </div>
-        ))}
-      </div>
+      <section className="grid grid-cols-1 gap-3 lg:grid-cols-12" aria-busy="true">
+        <div className="skeleton h-[238px] lg:col-span-5" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
+          <div className="skeleton h-[116px]" />
+          <div className="skeleton h-[116px]" />
+          <div className="skeleton h-[110px] sm:col-span-2" />
+        </div>
+      </section>
     );
   }
 
   if (!metrics) return null;
 
-  const items = [
-    {
-      label: "Total return",
-      value: formatSignedPct(metrics.total_return_pct),
-      valueTone:
-        metrics.total_return_pct > 0
-          ? "text-gain"
-          : metrics.total_return_pct < 0
-            ? "text-loss"
-            : "text-foreground",
-      sub: `B&H ${formatSignedPct(metrics.benchmark_return_pct, 1)} · Δ ${formatSignedPct(metrics.excess_return_pct, 1)}`,
-    },
-    {
-      label: "CAGR",
-      value: formatSignedPct(metrics.cagr_pct),
-      valueTone: metrics.cagr_pct >= 0 ? "text-foreground" : "text-loss",
-      sub: `B&H ${formatSignedPct(metrics.benchmark_cagr_pct, 1)} · End ${formatCompactCurrency(metrics.ending_equity, currency)}`,
-    },
-    {
-      label: "Sharpe ratio",
-      value: formatRatio(metrics.sharpe_ratio),
-      valueTone:
-        metrics.sharpe_ratio >= 1.0
-          ? "text-gain"
-          : metrics.sharpe_ratio < 0
-            ? "text-loss"
-            : "text-foreground",
-      sub: `Sortino ${formatRatio(metrics.sortino_ratio)} · B&H ${formatRatio(metrics.benchmark_sharpe_ratio)}`,
-    },
-    {
-      label: "Max drawdown",
-      value: `${metrics.max_drawdown_pct.toFixed(2)}%`,
-      valueTone: "text-loss",
-      sub: `B&H ${metrics.benchmark_max_drawdown_pct.toFixed(1)}% · Calmar ${formatRatio(metrics.calmar_ratio)}`,
-    },
-    {
-      label: "Win rate",
-      value: metrics.total_trades > 0 ? `${metrics.win_rate_pct.toFixed(1)}%` : "—",
-      valueTone: "text-foreground",
-      sub: `${metrics.total_trades} trades · PF ${formatRatio(metrics.profit_factor)}`,
-    },
-    {
-      label: "Exposure & fees",
-      value: `${metrics.exposure_pct.toFixed(1)}%`,
-      valueTone: "text-foreground",
-      sub: `Vol ${metrics.annualized_volatility_pct.toFixed(1)}% · Fees ${formatCompactCurrency(metrics.total_fees_paid, currency)}`,
-    },
-  ];
+  const beatBenchmark = metrics.excess_return_pct >= 0;
+  const exposedRatio = Math.max(0.05, Math.min(0.95, metrics.exposure_pct / 100));
 
   return (
     <section
       aria-label="Backtest performance summary"
-      className="surface-panel grid grid-cols-2 divide-x divide-y divide-border-subtle rounded-lg sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0"
+      className={`grid grid-cols-1 gap-3 lg:grid-cols-12 transition-opacity duration-150 ${
+        loading ? "opacity-65" : "opacity-100"
+      }`}
     >
-      {items.map((item) => (
-        <div key={item.label} className="min-w-0 px-3.5 py-3">
-          <div className="text-[11px] font-medium text-secondary">{item.label}</div>
-          <div className={`mt-1 font-mono text-lg font-semibold tracking-tight tabular-nums ${item.valueTone}`}>
-            {item.value}
+      {/* Dominant Focal Hero Card: Luminous Deep-Cobalt Quant Performance */}
+      <div className="hero-quant-card flex flex-col justify-between p-6 lg:col-span-5">
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12.5px] text-white/80">Strategy total return</span>
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[6px] bg-white/14 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xs">
+              {beatBenchmark ? (
+                <TrendingUp className="h-3.5 w-3.5 shrink-0 text-emerald-300" strokeWidth={1.8} />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-sky-200" strokeWidth={1.8} />
+              )}
+              {beatBenchmark ? "Outperforming B&H" : "Lower drawdown"}
+            </span>
           </div>
-          <div className="mt-1 font-mono text-[10px] leading-snug text-muted tabular-nums">
-            {item.sub}
+
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="text-[34px] font-light leading-none tracking-[-0.035em] text-white tabular-nums sm:text-[40px]">
+              {formatSignedPct(metrics.total_return_pct)}
+            </span>
+            <span className="text-[12.5px] text-white/75 tabular-nums">
+              End {formatCompactCurrency(metrics.ending_equity, currency)}
+            </span>
           </div>
         </div>
-      ))}
+
+        <div className="mt-5">
+          <DottedHeroBarChart
+            values={heroValues}
+            labels={heroLabels}
+            highlightIndex={heroValues.length - 1}
+            rows={7}
+          />
+          <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-white/75 tabular-nums">
+            <span>Buy &amp; Hold {formatSignedPct(metrics.benchmark_return_pct, 1)}</span>
+            <span>Spread {formatSignedPct(metrics.excess_return_pct, 1)}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Asymmetric Companion Stack (3 calm carbon cards) */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
+        {/* Card 2: CAGR & Risk-Adjusted Ratios + Micro-Tick Sparkline */}
+        <div className="surface-panel flex flex-col justify-between p-5">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-muted">CAGR &amp; Sharpe</span>
+              <span className="text-[11.5px] text-secondary tabular-nums">
+                Sharpe {formatRatio(metrics.sharpe_ratio)}
+              </span>
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-2.5">
+              <span className="text-[24px] font-normal leading-tight tracking-[-0.025em] text-foreground tabular-nums">
+                {formatSignedPct(metrics.cagr_pct)}
+              </span>
+              <span className="text-[12px] text-muted tabular-nums">
+                Sortino {formatRatio(metrics.sortino_ratio)}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <MicroTickSparkline values={heroValues} accentColor="#38BDF8" height={26} />
+          </div>
+        </div>
+
+        {/* Card 3: Max Drawdown & Volatility + Dot-Matrix Drawdown Profile */}
+        <div className="surface-panel flex flex-col justify-between p-5">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-muted">Max drawdown</span>
+              <span className="status-tag bg-loss/14 text-loss tabular-nums">
+                <TrendingDown className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                B&amp;H {metrics.benchmark_max_drawdown_pct.toFixed(1)}%
+              </span>
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-2.5">
+              <span className="text-[24px] font-normal leading-tight tracking-[-0.025em] text-foreground tabular-nums">
+                {metrics.max_drawdown_pct.toFixed(2)}%
+              </span>
+              <span className="text-[12px] text-muted tabular-nums">
+                Vol {metrics.annualized_volatility_pct.toFixed(1)}%
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <DotMatrixSparkline values={drawdownSample} spotlightColor="#FB7185" rows={5} />
+          </div>
+        </div>
+
+        {/* Card 4: Full-Width Win Rate & Market Exposure + Hatched Exposure Bar */}
+        <div className="surface-panel flex flex-col justify-between p-5 sm:col-span-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <div>
+                <span className="text-[12px] font-medium text-muted">Win rate</span>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="text-[24px] font-normal leading-tight tracking-[-0.025em] text-foreground tabular-nums">
+                    {metrics.total_trades > 0 ? `${metrics.win_rate_pct.toFixed(1)}%` : "—"}
+                  </span>
+                  <span className="text-[12px] text-muted tabular-nums">
+                    {metrics.total_trades} trades, PF {formatRatio(metrics.profit_factor)}
+                  </span>
+                </div>
+              </div>
+
+              <span className="hidden h-7 w-px bg-border-subtle sm:inline-block" aria-hidden="true" />
+
+              <div>
+                <span className="text-[12px] font-medium text-muted">Market exposure</span>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="text-[20px] font-normal leading-tight text-foreground tabular-nums">
+                    {metrics.exposure_pct.toFixed(1)}%
+                  </span>
+                  <span className="text-[12px] text-muted tabular-nums">
+                    Fees {formatCompactCurrency(metrics.total_fees_paid, currency)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 text-[11px] text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-[2px] bg-[#38BDF8]" />
+                Long market
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-[2px] border border-white/25"
+                  style={{
+                    backgroundImage:
+                      "repeating-linear-gradient(45deg, rgba(255,255,255,0.06), rgba(255,255,255,0.06) 2px, rgba(180,188,203,0.5) 2px, rgba(180,188,203,0.5) 3px)",
+                  }}
+                />
+                Cash flat
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-3">
+            <HatchedProgressBar
+              segments={[
+                { ratio: exposedRatio, tone: "sky", label: "Time invested" },
+                { ratio: 1 - exposedRatio, tone: "hatched-muted", label: "Time in cash" },
+              ]}
+              height={7}
+            />
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

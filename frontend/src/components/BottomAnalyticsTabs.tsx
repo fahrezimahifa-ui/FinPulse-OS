@@ -1,6 +1,13 @@
 "use client";
 
-import { ArrowUpDown, CheckCircle2, AlertTriangle, XCircle, Database, Download } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpDown,
+  CheckCircle2,
+  Database,
+  Download,
+  XCircle,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { downloadCsv } from "@/lib/csv";
 import { formatEquity, formatPrice, formatSignedPct } from "@/lib/format";
@@ -17,13 +24,13 @@ type SortField = "entry_date" | "net_return_pct" | "holding_days";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function heatmapCellStyle(val: number | null): string {
-  if (val === null) return "bg-canvas/50 text-muted";
-  if (val >= 8) return "bg-gain/35 text-foreground font-semibold";
-  if (val >= 3) return "bg-gain/22 text-gain";
+  if (val === null) return "bg-canvas/40 text-muted";
+  if (val >= 8) return "bg-gain/30 text-foreground font-medium";
+  if (val >= 3) return "bg-gain/20 text-gain";
   if (val > 0) return "bg-gain/12 text-gain";
-  if (val === 0) return "bg-elevated/60 text-secondary";
-  if (val <= -8) return "bg-loss/35 text-foreground font-semibold";
-  if (val <= -3) return "bg-loss/22 text-loss";
+  if (val === 0) return "bg-well text-secondary";
+  if (val <= -8) return "bg-loss/30 text-foreground font-medium";
+  if (val <= -3) return "bg-loss/20 text-loss";
   return "bg-loss/12 text-loss";
 }
 
@@ -65,23 +72,27 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
   }
 
   return (
-    <section className="surface-panel overflow-hidden rounded-lg">
-      {/* Tab Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2">
-        <div className="flex items-center gap-1" role="tablist" aria-label="Analytics views">
+    <section className="surface-panel overflow-hidden">
+      {/* FinTrack-Style Segmented Header Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-6 py-4">
+        <div
+          className="inline-flex flex-wrap items-center gap-1 rounded-[8px] bg-canvas p-1"
+          role="tablist"
+          aria-label="Analytics views"
+        >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === "trades"}
             onClick={() => setActiveTab("trades")}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`tap-press rounded-[6px] px-3 py-1.5 text-[12px] font-medium cursor-pointer ${
               activeTab === "trades"
-                ? "bg-elevated text-accent ring-1 ring-accent/40"
-                : "text-secondary hover:text-foreground"
+                ? "bg-elevated text-foreground"
+                : "text-muted hover:text-foreground"
             }`}
           >
             Trade log{" "}
-            <span className="ml-1 font-mono text-[11px] text-muted tabular-nums">
+            <span className="ml-1 text-[11px] text-muted tabular-nums">
               ({result?.trades.length ?? 0})
             </span>
           </button>
@@ -91,10 +102,10 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
             role="tab"
             aria-selected={activeTab === "monthly"}
             onClick={() => setActiveTab("monthly")}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`tap-press rounded-[6px] px-3 py-1.5 text-[12px] font-medium cursor-pointer ${
               activeTab === "monthly"
-                ? "bg-elevated text-accent ring-1 ring-accent/40"
-                : "text-secondary hover:text-foreground"
+                ? "bg-elevated text-foreground"
+                : "text-muted hover:text-foreground"
             }`}
           >
             Monthly returns
@@ -105,13 +116,13 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
             role="tab"
             aria-selected={activeTab === "lakehouse"}
             onClick={() => setActiveTab("lakehouse")}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`tap-press inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-[12px] font-medium cursor-pointer ${
               activeTab === "lakehouse"
-                ? "bg-elevated text-accent ring-1 ring-accent/40"
-                : "text-secondary hover:text-foreground"
+                ? "bg-elevated text-foreground"
+                : "text-muted hover:text-foreground"
             }`}
           >
-            <Database className="h-3.5 w-3.5" aria-hidden="true" />
+            <Database className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
             <span>Lakehouse health</span>
           </button>
         </div>
@@ -122,7 +133,20 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
             onClick={() =>
               downloadCsv(
                 `finpulse_trades_${result.symbol}_${result.strategy_id}_${result.end_date}.csv`,
-                ["trade_id", "status", "entry_date", "exit_date", "entry_price", "exit_price", "shares", "holding_days", "net_return_pct", "net_pnl", "entry_reason", "exit_reason"],
+                [
+                  "trade_id",
+                  "status",
+                  "entry_date",
+                  "exit_date",
+                  "entry_price",
+                  "exit_price",
+                  "shares",
+                  "holding_days",
+                  "net_return_pct",
+                  "net_pnl",
+                  "entry_reason",
+                  "exit_reason",
+                ],
                 sortedTrades.map((t) => [
                   t.trade_id,
                   t.status,
@@ -139,31 +163,31 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
                 ])
               )
             }
-            className="inline-flex items-center gap-1.5 rounded border border-border-subtle bg-elevated px-2.5 py-1 text-[11px] font-medium text-secondary transition-colors hover:border-accent hover:text-foreground"
+            className="btn-secondary inline-flex h-8 items-center gap-1.5 px-3 text-[11.5px] font-medium"
           >
-            <Download className="h-3 w-3" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
             <span>Export CSV</span>
           </button>
         ) : null}
 
         {activeTab === "lakehouse" && lakehouse ? (
-          <div className="flex items-center gap-1.5 text-[11px]">
+          <div className="inline-flex items-center gap-1 rounded-[8px] bg-canvas p-1 text-[11.5px]">
             {(["ALL", "ISSUES", "PASS"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
                 onClick={() => setCheckFilter(f)}
-                className={`rounded px-2 py-1 font-mono transition-colors ${
+                className={`tap-press rounded-[6px] px-2.5 py-1 font-medium cursor-pointer ${
                   checkFilter === f
-                    ? "bg-elevated text-foreground ring-1 ring-border-strong"
+                    ? "bg-elevated text-foreground"
                     : "text-muted hover:text-secondary"
                 }`}
               >
                 {f === "ALL"
                   ? `All (${lakehouse.quality_checks.length})`
                   : f === "ISSUES"
-                    ? `Warn/Fail (${lakehouse.quality_summary.WARN + lakehouse.quality_summary.FAIL})`
-                    : `Pass (${lakehouse.quality_summary.PASS})`}
+                  ? `Warn/Fail (${lakehouse.quality_summary.WARN + lakehouse.quality_summary.FAIL})`
+                  : `Pass (${lakehouse.quality_summary.PASS})`}
               </button>
             ))}
           </div>
@@ -174,91 +198,93 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
       {activeTab === "trades" ? (
         !result || sortedTrades.length === 0 ? (
           <div className="px-6 py-10 text-center">
-            <p className="text-xs font-medium text-foreground">No trades executed in this window</p>
-            <p className="mt-1 text-xs text-secondary">
-              The active signal stayed flat throughout the selected date range. Expand the window or loosen strategy thresholds to observe entries.
+            <p className="text-[13px] font-medium text-foreground">No trades executed in this window</p>
+            <p className="mt-1 text-[12px] text-muted">
+              The active signal stayed flat throughout the selected range. Expand the window or loosen strategy thresholds to observe fills.
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
+          <div className="panel-enter overflow-x-auto">
+            <table className="w-full min-w-[780px] border-collapse text-left text-[12.5px]">
               <thead>
-                <tr className="border-b border-border-subtle bg-canvas/50 text-[11px] text-secondary">
-                  <th className="px-3.5 py-2 font-medium">#</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">
+                <tr className="border-b border-border-subtle bg-canvas/40 text-[11.5px] font-medium text-muted">
+                  <th className="px-6 py-3">#</th>
+                  <th className="px-3 py-3">Status</th>
+                  <th className="px-3 py-3">
                     <button
                       type="button"
                       onClick={() => toggleSort("entry_date")}
-                      className="inline-flex items-center gap-1 hover:text-foreground"
+                      className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                     >
                       Entry
                       <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </th>
-                  <th className="px-3 py-2 font-medium">Exit</th>
-                  <th className="px-3 py-2 text-right font-medium">Entry fill</th>
-                  <th className="px-3 py-2 text-right font-medium">Exit fill</th>
-                  <th className="px-3 py-2 text-right font-medium">
+                  <th className="px-3 py-3">Exit</th>
+                  <th className="px-3 py-3 text-right">Entry fill</th>
+                  <th className="px-3 py-3 text-right">Exit fill</th>
+                  <th className="px-3 py-3 text-right">
                     <button
                       type="button"
                       onClick={() => toggleSort("holding_days")}
-                      className="inline-flex items-center gap-1 hover:text-foreground"
+                      className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                     >
                       Days
                       <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </th>
-                  <th className="px-3 py-2 text-right font-medium">
+                  <th className="px-3 py-3 text-right">
                     <button
                       type="button"
                       onClick={() => toggleSort("net_return_pct")}
-                      className="inline-flex items-center gap-1 hover:text-foreground"
+                      className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                     >
                       Net return
                       <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </th>
-                  <th className="px-3 py-2 text-right font-medium">Net P&amp;L</th>
-                  <th className="px-3.5 py-2 font-medium">Signal audit</th>
+                  <th className="px-3 py-3 text-right">Net P&amp;L</th>
+                  <th className="px-6 py-3">Signal audit</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-subtle">
+              <tbody className="divide-y divide-border-subtle tabular-nums">
                 {sortedTrades.map((t) => {
-                  const pnlTone = t.net_pnl > 0 ? "text-gain" : t.net_pnl < 0 ? "text-loss" : "text-secondary";
+                  const pnlTone =
+                    t.net_pnl > 0 ? "text-gain" : t.net_pnl < 0 ? "text-loss" : "text-secondary";
                   return (
-                    <tr key={t.trade_id} className="hover:bg-elevated/45">
-                      <td className="px-3.5 py-2 font-mono text-muted tabular-nums">{t.trade_id}</td>
-                      <td className="px-3 py-2">
+                    <tr key={t.trade_id} className="hover:bg-white/[0.025]">
+                      <td className="px-6 py-3 font-mono text-[12px] text-muted">{t.trade_id}</td>
+                      <td className="px-3 py-3">
                         <span
-                          className={`inline-block rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+                          className={`status-tag ${
                             t.status === "OPEN"
-                              ? "bg-accent/15 text-accent"
-                              : "bg-elevated text-secondary"
+                              ? "bg-accent/16 text-accent"
+                              : "bg-well text-secondary"
                           }`}
                         >
-                          {t.status}
+                          {t.status === "OPEN" ? "Open" : "Closed"}
                         </span>
                       </td>
-                      <td className="px-3 py-2 font-mono text-foreground tabular-nums">{t.entry_date}</td>
-                      <td className="px-3 py-2 font-mono text-secondary tabular-nums">{t.exit_date}</td>
-                      <td className="px-3 py-2 text-right font-mono text-foreground tabular-nums">
+                      <td className="px-3 py-3 font-mono text-[12px] text-foreground">{t.entry_date}</td>
+                      <td className="px-3 py-3 font-mono text-[12px] text-muted">{t.exit_date}</td>
+                      <td className="px-3 py-3 text-right text-foreground">
                         {formatPrice(t.entry_price, result.currency)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono text-foreground tabular-nums">
+                      <td className="px-3 py-3 text-right text-foreground">
                         {formatPrice(t.exit_price, result.currency)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono text-secondary tabular-nums">
-                        {t.holding_days}d
-                      </td>
-                      <td className={`px-3 py-2 text-right font-mono font-medium tabular-nums ${pnlTone}`}>
+                      <td className="px-3 py-3 text-right text-secondary">{t.holding_days}d</td>
+                      <td className={`px-3 py-3 text-right font-medium ${pnlTone}`}>
                         {formatSignedPct(t.net_return_pct)}
                       </td>
-                      <td className={`px-3 py-2 text-right font-mono tabular-nums ${pnlTone}`}>
+                      <td className={`px-3 py-3 text-right ${pnlTone}`}>
                         {t.net_pnl >= 0 ? "+" : "-"}
                         {formatEquity(Math.abs(t.net_pnl), result.currency)}
                       </td>
-                      <td className="max-w-[260px] truncate px-3.5 py-2 text-[11px] text-secondary" title={`${t.entry_reason} → ${t.exit_reason}`}>
+                      <td
+                        className="max-w-[260px] truncate px-6 py-3 text-[12px] text-muted"
+                        title={`${t.entry_reason} → ${t.exit_reason}`}
+                      >
                         {t.entry_reason}
                       </td>
                     </tr>
@@ -273,46 +299,43 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
       {/* Tab 2: Monthly Returns Heatmap */}
       {activeTab === "monthly" ? (
         !result || result.monthly_returns.length === 0 ? (
-          <div className="px-6 py-10 text-center text-xs text-secondary">
+          <div className="px-6 py-10 text-center text-[12.5px] text-muted">
             Not enough monthly bars to construct the calendar return matrix.
           </div>
         ) : (
-          <div className="overflow-x-auto p-3.5">
-            <table className="w-full border-separate border-spacing-1 text-center font-mono text-[11px] tabular-nums">
+          <div className="panel-enter overflow-x-auto p-5">
+            <table className="w-full border-separate border-spacing-1 text-center text-[11.5px] tabular-nums">
               <thead>
                 <tr className="text-muted">
-                  <th className="px-2 py-1 text-left font-sans font-medium">Year</th>
+                  <th className="px-2 py-1 text-left font-medium">Year</th>
                   {MONTHS.map((m) => (
-                    <th key={m} className="px-1.5 py-1 font-sans font-medium">
+                    <th key={m} className="px-1.5 py-1 font-medium">
                       {m}
                     </th>
                   ))}
-                  <th className="px-2 py-1 text-right font-sans font-medium text-secondary">YTD</th>
+                  <th className="px-2 py-1 text-right font-medium text-secondary">YTD</th>
                 </tr>
               </thead>
               <tbody>
                 {result.monthly_returns.map((row) => (
                   <tr key={row.year}>
-                    <td className="px-2 py-1.5 text-left font-semibold text-foreground">{row.year}</td>
+                    <td className="px-2 py-2 text-left font-medium text-foreground">{row.year}</td>
                     {MONTHS.map((_, idx) => {
                       const rawVal = row.months[String(idx + 1)] ?? null;
                       const val = rawVal !== null && Math.abs(rawVal) < 0.05 ? 0 : rawVal;
                       return (
-                        <td
-                          key={idx}
-                          className={`rounded px-1.5 py-1.5 ${heatmapCellStyle(val)}`}
-                        >
-                          {val === null ? "·" : `${val > 0 ? "+" : ""}${val.toFixed(1)}%`}
+                        <td key={idx} className={`rounded-[6px] px-1.5 py-2 ${heatmapCellStyle(val)}`}>
+                          {val === null ? "—" : `${val > 0 ? "+" : ""}${val.toFixed(1)}%`}
                         </td>
                       );
                     })}
                     <td
-                      className={`rounded px-2 py-1.5 text-right font-semibold ${
+                      className={`rounded-[6px] px-2 py-2 text-right font-medium ${
                         row.ytd_pct > 0
-                          ? "bg-gain/15 text-gain"
+                          ? "bg-gain/16 text-gain"
                           : row.ytd_pct < 0
-                            ? "bg-loss/15 text-loss"
-                            : "bg-elevated text-secondary"
+                          ? "bg-loss/16 text-loss"
+                          : "bg-well text-secondary"
                       }`}
                     >
                       {formatSignedPct(row.ytd_pct, 1)}
@@ -325,45 +348,45 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
         )
       ) : null}
 
-      {/* Tab 3: DuckDB Lakehouse Health & Data Quality Contracts */}
+      {/* Tab 3: Lakehouse Health */}
       {activeTab === "lakehouse" ? (
         !lakehouse ? (
-          <div className="px-6 py-10 text-center text-xs text-secondary">
+          <div className="px-6 py-10 text-center text-[12.5px] text-muted">
             Loading DuckDB lakehouse telemetry…
           </div>
         ) : (
-          <div className="divide-y divide-border-subtle">
-            <div className="grid grid-cols-2 divide-x divide-y divide-border-subtle bg-canvas/40 sm:grid-cols-4 sm:divide-y-0">
-              <div className="p-3.5">
-                <div className="text-[11px] text-secondary">Clean OHLCV rows</div>
-                <div className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
+          <div className="panel-enter divide-y divide-border-subtle">
+            <div className="grid grid-cols-2 divide-x divide-y divide-border-subtle bg-canvas/35 sm:grid-cols-4 sm:divide-y-0">
+              <div className="p-4">
+                <div className="text-[11.5px] text-muted">Clean OHLCV rows</div>
+                <div className="mt-1 text-[20px] font-normal text-foreground tabular-nums">
                   {lakehouse.tables.clean_daily_prices.toLocaleString()}
                 </div>
-                <div className="font-mono text-[10px] text-muted tabular-nums">
-                  Raw: {lakehouse.tables.raw_daily_prices.toLocaleString()}
+                <div className="text-[11px] text-muted tabular-nums">
+                  Raw {lakehouse.tables.raw_daily_prices.toLocaleString()}
                 </div>
               </div>
-              <div className="p-3.5">
-                <div className="text-[11px] text-secondary">Universe coverage</div>
-                <div className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
+              <div className="p-4">
+                <div className="text-[11.5px] text-muted">Universe coverage</div>
+                <div className="mt-1 text-[20px] font-normal text-foreground tabular-nums">
                   {lakehouse.tables.assets_ingested} / {lakehouse.tables.assets_total}
                 </div>
-                <div className="font-mono text-[10px] text-muted">
+                <div className="font-mono text-[11px] text-muted">
                   {lakehouse.tables.earliest_date ?? "—"} → {lakehouse.tables.latest_date ?? "—"}
                 </div>
               </div>
-              <div className="p-3.5">
-                <div className="text-[11px] text-secondary">Latest run</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-accent">
+              <div className="p-4">
+                <div className="text-[11.5px] text-muted">Latest run</div>
+                <div className="mt-1 font-mono text-[14px] font-medium text-accent">
                   {lakehouse.latest_run_id ?? "None"}
                 </div>
-                <div className="font-mono text-[10px] text-muted">
+                <div className="text-[11px] text-muted">
                   {lakehouse.recent_runs[0]?.status ?? "UNINITIALIZED"}
                 </div>
               </div>
-              <div className="p-3.5">
-                <div className="text-[11px] text-secondary">Quality contracts</div>
-                <div className="mt-1 flex items-center gap-2.5 font-mono text-xs tabular-nums">
+              <div className="p-4">
+                <div className="text-[11.5px] text-muted">Quality contracts</div>
+                <div className="mt-1.5 flex items-center gap-3 text-[12.5px] font-medium tabular-nums">
                   <span className="text-gain">{lakehouse.quality_summary.PASS} pass</span>
                   <span className="text-warn">{lakehouse.quality_summary.WARN} warn</span>
                   <span className="text-loss">{lakehouse.quality_summary.FAIL} fail</span>
@@ -372,45 +395,43 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
             </div>
 
             <div className="max-h-[300px] overflow-auto">
-              <table className="w-full border-collapse text-left text-xs">
+              <table className="w-full border-collapse text-left text-[12.5px]">
                 <thead className="sticky top-0 bg-surface">
-                  <tr className="border-b border-border-subtle text-[11px] text-secondary">
-                    <th className="px-3.5 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 font-medium">Symbol</th>
-                    <th className="px-3 py-2 font-medium">Contract check</th>
-                    <th className="px-3 py-2 font-medium">Threshold</th>
-                    <th className="px-3.5 py-2 font-medium">Audit detail</th>
+                  <tr className="border-b border-border-subtle text-[11.5px] font-medium text-muted">
+                    <th className="px-6 py-2.5">Status</th>
+                    <th className="px-3 py-2.5">Symbol</th>
+                    <th className="px-3 py-2.5">Contract check</th>
+                    <th className="px-3 py-2.5">Threshold</th>
+                    <th className="px-6 py-2.5">Audit detail</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {filteredChecks.map((chk, i) => (
-                    <tr key={`${chk.symbol}-${chk.check_name}-${i}`} className="hover:bg-elevated/40">
-                      <td className="px-3.5 py-1.5">
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px]">
+                    <tr key={`${chk.symbol}-${chk.check_name}-${i}`} className="hover:bg-white/[0.025]">
+                      <td className="px-6 py-2">
+                        <span
+                          className={`status-tag ${
+                            chk.status === "PASS"
+                              ? "bg-gain/14 text-gain"
+                              : chk.status === "WARN"
+                              ? "bg-warn/14 text-warn"
+                              : "bg-loss/14 text-loss"
+                          }`}
+                        >
                           {chk.status === "PASS" ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 text-gain" />
+                            <CheckCircle2 className="h-3 w-3 shrink-0" strokeWidth={1.8} />
                           ) : chk.status === "WARN" ? (
-                            <AlertTriangle className="h-3.5 w-3.5 text-warn" />
+                            <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={1.8} />
                           ) : (
-                            <XCircle className="h-3.5 w-3.5 text-loss" />
+                            <XCircle className="h-3 w-3 shrink-0" strokeWidth={1.8} />
                           )}
-                          <span
-                            className={
-                              chk.status === "PASS"
-                                ? "text-gain"
-                                : chk.status === "WARN"
-                                  ? "text-warn"
-                                  : "text-loss"
-                            }
-                          >
-                            {chk.status}
-                          </span>
+                          {chk.status}
                         </span>
                       </td>
-                      <td className="px-3 py-1.5 font-mono font-medium text-foreground">{chk.symbol}</td>
-                      <td className="px-3 py-1.5 font-mono text-secondary">{chk.check_name}</td>
-                      <td className="px-3 py-1.5 font-mono text-muted">{chk.threshold}</td>
-                      <td className="px-3.5 py-1.5 text-secondary">{chk.detail}</td>
+                      <td className="px-3 py-2 font-mono font-medium text-foreground">{chk.symbol}</td>
+                      <td className="px-3 py-2 font-mono text-[12px] text-secondary">{chk.check_name}</td>
+                      <td className="px-3 py-2 font-mono text-[12px] text-muted">{chk.threshold}</td>
+                      <td className="px-6 py-2 text-secondary">{chk.detail}</td>
                     </tr>
                   ))}
                 </tbody>

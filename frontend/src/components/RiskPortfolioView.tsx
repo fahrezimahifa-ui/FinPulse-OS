@@ -16,7 +16,13 @@ import {
   YAxis,
 } from "recharts";
 import { fetchAssetRisk, fetchPortfolioRisk } from "@/lib/api";
-import { computePresetStartDate, formatCompactCurrency, formatEquity, formatRatio, formatSignedPct } from "@/lib/format";
+import {
+  computePresetStartDate,
+  formatCompactCurrency,
+  formatEquity,
+  formatRatio,
+  formatSignedPct,
+} from "@/lib/format";
 import type { AssetRiskResult, PortfolioRiskResult, UniverseAsset } from "@/lib/types";
 import type { DatePreset } from "./StrategyControlBar";
 
@@ -30,11 +36,11 @@ interface RiskPortfolioViewProps {
 const DEFAULT_PORTFOLIO = ["SPY", "BBCA.JK", "GLD", "TLT", "BTC-USD"];
 
 function corrCellClass(val: number): string {
-  if (val >= 0.85) return "bg-loss/30 text-foreground font-semibold";
-  if (val >= 0.5) return "bg-loss/15 text-loss";
+  if (val >= 0.85) return "bg-loss/28 text-foreground font-medium";
+  if (val >= 0.5) return "bg-loss/14 text-loss";
   if (val >= 0.2) return "bg-warn/12 text-warn";
-  if (val <= -0.2) return "bg-accent/25 text-accent font-medium";
-  return "bg-elevated/70 text-secondary";
+  if (val <= -0.2) return "bg-accent/20 text-accent font-medium";
+  return "bg-well text-secondary";
 }
 
 export function RiskPortfolioView({
@@ -121,20 +127,21 @@ export function RiskPortfolioView({
   return (
     <div className="space-y-4">
       {/* Section 1: Single-Asset Tail Risk (VaR / CVaR) */}
-      <section className="surface-panel rounded-lg p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
-          <div>
-            <h2 className="text-sm font-semibold text-foreground">
-              Tail risk &amp; VaR/CVaR audit — <span className="font-mono text-accent">{selectedSymbol}</span>
+      <section className="surface-panel p-6">
+        <div className="flex flex-col gap-2 border-b border-border-subtle pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-medium tracking-[-0.015em] text-foreground">
+              Tail risk &amp; VaR/CVaR audit{" "}
+              <span className="ml-1 font-mono text-accent">{selectedSymbol}</span>
             </h2>
-            <p className="font-mono text-[11px] text-secondary tabular-nums">
+            <p className="mt-0.5 text-[12px] text-muted tabular-nums">
               {assetRisk
-                ? `${assetRisk.start_date} to ${assetRisk.end_date} · ${assetRisk.tail_risk.observations.toLocaleString()} daily returns · 10,000 Student-t Monte Carlo paths`
+                ? `${assetRisk.start_date} to ${assetRisk.end_date} (${assetRisk.tail_risk.observations.toLocaleString()} daily returns, 10,000 Student-t Monte Carlo paths)`
                 : "Computing Historical, Parametric, Cornish-Fisher, and Monte Carlo tail quantiles…"}
             </p>
           </div>
           {assetLoading ? (
-            <span className="inline-flex items-center gap-1.5 text-xs text-secondary">
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-secondary">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
               Updating…
             </span>
@@ -142,152 +149,150 @@ export function RiskPortfolioView({
         </div>
 
         {assetError ? (
-          <div className="mt-3 flex items-center justify-between rounded-md border border-loss/40 bg-loss/10 px-3 py-2 text-xs text-foreground">
+          <div className="mt-4 flex items-center justify-between rounded-[10px] bg-loss/12 px-4 py-3 text-[12.5px] text-foreground">
             <span className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 text-loss" />
               {assetError}
             </span>
-            <button
-              type="button"
-              onClick={() => void loadAssetRisk()}
-              className="rounded border border-loss/50 px-2 py-1 text-xs hover:bg-loss/20"
-            >
+            <button type="button" onClick={() => void loadAssetRisk()} className="btn-secondary px-3 py-1 text-[12px]">
               Retry
             </button>
           </div>
         ) : null}
 
-        {tail ? (
-          <div className="mt-3.5 grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_1fr]">
-            {/* 4-Method VaR/CVaR Table */}
-            <div className="space-y-3">
-              <div className="overflow-x-auto rounded-md border border-border-subtle">
-                <table className="w-full border-collapse text-left text-xs">
+        {!tail && assetLoading ? (
+          <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[1.15fr_1fr]" aria-busy="true">
+            <div className="skeleton h-[250px] rounded-[10px]" />
+            <div className="skeleton h-[250px] rounded-[10px]" />
+          </div>
+        ) : tail ? (
+          <div className="panel-enter mt-4 grid grid-cols-1 gap-5 xl:grid-cols-[1.15fr_1fr]">
+            {/* 4-Method VaR/CVaR Table + Clean Hairline Moments Strip */}
+            <div className="space-y-4">
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-[12.5px]">
                   <thead>
-                    <tr className="border-b border-border-subtle bg-canvas/60 text-[11px] text-secondary">
-                      <th className="px-3 py-2 font-medium">Methodology (1-Day)</th>
-                      <th className="px-3 py-2 text-right font-medium">VaR 95%</th>
-                      <th className="px-3 py-2 text-right font-medium">CVaR 95%</th>
-                      <th className="px-3 py-2 text-right font-medium">VaR 99%</th>
-                      <th className="px-3 py-2 text-right font-medium">CVaR 99%</th>
+                    <tr className="border-b border-border-subtle text-[11.5px] font-medium text-muted">
+                      <th className="py-2.5 pr-3">Methodology (1-Day)</th>
+                      <th className="px-3 py-2.5 text-right">VaR 95%</th>
+                      <th className="px-3 py-2.5 text-right">CVaR 95%</th>
+                      <th className="px-3 py-2.5 text-right">VaR 99%</th>
+                      <th className="py-2.5 pl-3 text-right">CVaR 99%</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-subtle font-mono tabular-nums">
-                    <tr className="hover:bg-elevated/40">
-                      <td className="px-3 py-2 font-sans font-medium text-foreground">Historical empirical</td>
-                      <td className="px-3 py-2 text-right text-warn">{tail.historical.var_95_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right font-semibold text-loss">{tail.historical.cvar_95_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right text-warn">{tail.historical.var_99_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right font-semibold text-loss">{tail.historical.cvar_99_pct.toFixed(2)}%</td>
+                  <tbody className="divide-y divide-border-subtle tabular-nums">
+                    <tr className="hover:bg-white/[0.02]">
+                      <td className="py-2.5 pr-3 font-medium text-foreground">Historical empirical</td>
+                      <td className="px-3 py-2.5 text-right text-warn">{tail.historical.var_95_pct.toFixed(2)}%</td>
+                      <td className="px-3 py-2.5 text-right font-medium text-loss">{tail.historical.cvar_95_pct.toFixed(2)}%</td>
+                      <td className="px-3 py-2.5 text-right text-warn">{tail.historical.var_99_pct.toFixed(2)}%</td>
+                      <td className="py-2.5 pl-3 text-right font-medium text-loss">{tail.historical.cvar_99_pct.toFixed(2)}%</td>
                     </tr>
-                    <tr className="hover:bg-elevated/40">
-                      <td className="px-3 py-2 font-sans text-secondary">Parametric Gaussian</td>
-                      <td className="px-3 py-2 text-right text-secondary">{tail.parametric.var_95_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right text-loss">{tail.parametric.cvar_95_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right text-secondary">{tail.parametric.var_99_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right text-loss">{tail.parametric.cvar_99_pct.toFixed(2)}%</td>
+                    <tr className="hover:bg-white/[0.02]">
+                      <td className="py-2.5 pr-3 text-secondary">Parametric Gaussian</td>
+                      <td className="px-3 py-2.5 text-right text-secondary">{tail.parametric.var_95_pct.toFixed(2)}%</td>
+                      <td className="px-3 py-2.5 text-right text-loss">{tail.parametric.cvar_95_pct.toFixed(2)}%</td>
+                      <td className="px-3 py-2.5 text-right text-secondary">{tail.parametric.var_99_pct.toFixed(2)}%</td>
+                      <td className="py-2.5 pl-3 text-right text-loss">{tail.parametric.cvar_99_pct.toFixed(2)}%</td>
                     </tr>
-                    <tr className="hover:bg-elevated/40">
-                      <td className="px-3 py-2 font-sans text-secondary">Cornish-Fisher (fat-tail)</td>
-                      <td className="px-3 py-2 text-right text-warn">{tail.cornish_fisher.var_95_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right text-muted">—</td>
-                      <td className="px-3 py-2 text-right text-warn">{tail.cornish_fisher.var_99_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right text-muted">—</td>
+                    <tr className="hover:bg-white/[0.02]">
+                      <td className="py-2.5 pr-3 text-secondary">Cornish-Fisher (fat-tail)</td>
+                      <td className="px-3 py-2.5 text-right text-warn">{tail.cornish_fisher.var_95_pct.toFixed(2)}%</td>
+                      <td className="px-3 py-2.5 text-right text-muted">—</td>
+                      <td className="px-3 py-2.5 text-right text-warn">{tail.cornish_fisher.var_99_pct.toFixed(2)}%</td>
+                      <td className="py-2.5 pl-3 text-right text-muted">—</td>
                     </tr>
-                    <tr className="hover:bg-elevated/40">
-                      <td className="px-3 py-2 font-sans font-medium text-foreground">Monte Carlo (Student-t)</td>
-                      <td className="px-3 py-2 text-right text-warn">{tail.monte_carlo.var_95_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right font-semibold text-loss">{tail.monte_carlo.cvar_95_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right text-warn">{tail.monte_carlo.var_99_pct.toFixed(2)}%</td>
-                      <td className="px-3 py-2 text-right font-semibold text-loss">{tail.monte_carlo.cvar_99_pct.toFixed(2)}%</td>
+                    <tr className="hover:bg-white/[0.02]">
+                      <td className="py-2.5 pr-3 font-medium text-foreground">Monte Carlo (Student-t)</td>
+                      <td className="px-3 py-2.5 text-right text-warn">{tail.monte_carlo.var_95_pct.toFixed(2)}%</td>
+                      <td className="px-3 py-2.5 text-right font-medium text-loss">{tail.monte_carlo.cvar_95_pct.toFixed(2)}%</td>
+                      <td className="px-3 py-2.5 text-right text-warn">{tail.monte_carlo.var_99_pct.toFixed(2)}%</td>
+                      <td className="py-2.5 pl-3 text-right font-medium text-loss">{tail.monte_carlo.cvar_99_pct.toFixed(2)}%</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
-              <div className="grid grid-cols-3 divide-x divide-border-subtle rounded-md border border-border-subtle bg-canvas/50 text-xs sm:grid-cols-6">
-                <div className="p-2.5">
-                  <div className="text-[10px] text-muted">Ann. vol</div>
-                  <div className="mt-0.5 font-mono font-semibold text-foreground tabular-nums">
+              <div className="inner-well grid grid-cols-3 divide-x divide-y divide-border-subtle sm:grid-cols-6 sm:divide-y-0">
+                <div className="p-3">
+                  <div className="text-[11px] text-muted">Ann. vol</div>
+                  <div className="mt-0.5 text-[14px] font-medium text-foreground tabular-nums">
                     {tail.annualized_volatility_pct.toFixed(1)}%
                   </div>
                 </div>
-                <div className="p-2.5">
-                  <div className="text-[10px] text-muted">Skewness</div>
-                  <div className={`mt-0.5 font-mono font-semibold tabular-nums ${tail.skewness < 0 ? "text-loss" : "text-gain"}`}>
+                <div className="p-3">
+                  <div className="text-[11px] text-muted">Skewness</div>
+                  <div className={`mt-0.5 text-[14px] font-medium tabular-nums ${tail.skewness < 0 ? "text-loss" : "text-gain"}`}>
                     {tail.skewness.toFixed(2)}
                   </div>
                 </div>
-                <div className="p-2.5">
-                  <div className="text-[10px] text-muted">Ex. kurtosis</div>
-                  <div className="mt-0.5 font-mono font-semibold text-warn tabular-nums">
+                <div className="p-3">
+                  <div className="text-[11px] text-muted">Ex. kurt</div>
+                  <div className="mt-0.5 text-[14px] font-medium text-warn tabular-nums">
                     {tail.excess_kurtosis.toFixed(2)}
                   </div>
                 </div>
-                <div className="p-2.5">
-                  <div className="text-[10px] text-muted">Tail ratio</div>
-                  <div className="mt-0.5 font-mono font-semibold text-foreground tabular-nums">
+                <div className="p-3">
+                  <div className="text-[11px] text-muted">Tail ratio</div>
+                  <div className="mt-0.5 text-[14px] font-medium text-foreground tabular-nums">
                     {tail.tail_ratio.toFixed(2)}x
                   </div>
                 </div>
-                <div className="p-2.5">
-                  <div className="text-[10px] text-muted">Worst day</div>
-                  <div className="mt-0.5 font-mono font-semibold text-loss tabular-nums">
+                <div className="p-3">
+                  <div className="text-[11px] text-muted">Worst day</div>
+                  <div className="mt-0.5 text-[14px] font-medium text-loss tabular-nums">
                     {tail.worst_day_pct.toFixed(2)}%
                   </div>
                 </div>
-                <div className="p-2.5">
-                  <div className="text-[10px] text-muted">Best day</div>
-                  <div className="mt-0.5 font-mono font-semibold text-gain tabular-nums">
+                <div className="p-3">
+                  <div className="text-[11px] text-muted">Best day</div>
+                  <div className="mt-0.5 text-[14px] font-medium text-gain tabular-nums">
                     +{tail.best_day_pct.toFixed(2)}%
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Return Distribution Histogram with 95% Tail Highlighting */}
-            <div className="rounded-md border border-border-subtle bg-canvas/40 p-3">
-              <div className="mb-2 flex items-center justify-between text-[11px]">
+            {/* Return Distribution Histogram */}
+            <div className="inner-well p-4">
+              <div className="mb-2.5 flex items-center justify-between text-[12px]">
                 <span className="font-medium text-secondary">Daily return distribution (%)</span>
-                <span className="font-mono text-loss tabular-nums">
+                <span className="text-loss tabular-nums">
                   Left 5% tail ≤ {tail.historical.var_95_pct.toFixed(2)}%
                 </span>
               </div>
-              <div className="h-[210px] w-full">
+              <div className="h-[212px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={tail.histogram} margin={{ top: 6, right: 12, left: -12, bottom: 0 }}>
-                    <CartesianGrid stroke="rgba(148,163,184,0.08)" strokeDasharray="3 3" vertical={false} />
+                  <BarChart data={tail.histogram} margin={{ top: 6, right: 8, left: -16, bottom: 0 }}>
+                    <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
                     <XAxis
                       dataKey="bin_mid"
                       tickFormatter={(v: number) => `${v.toFixed(0)}%`}
-                      tick={{ fill: "#64748b", fontSize: 10, fontFamily: "var(--font-mono)" }}
-                      tickLine={false}
-                      interval={4}
-                    />
-                    <YAxis
-                      tick={{ fill: "#64748b", fontSize: 10, fontFamily: "var(--font-mono)" }}
+                      tick={{ fill: "#858FA3", fontSize: 10.5 }}
                       tickLine={false}
                       axisLine={false}
+                      interval={4}
                     />
+                    <YAxis tick={{ fill: "#858FA3", fontSize: 10.5 }} tickLine={false} axisLine={false} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "#1c2533",
-                        border: "1px solid rgba(148,163,184,0.28)",
-                        borderRadius: 6,
-                        fontSize: 11,
-                        color: "#f1f5f9",
+                        backgroundColor: "#242A38",
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: 10,
+                        fontSize: 12,
+                        color: "#F4F6FA",
                       }}
-                      labelStyle={{ color: "#94a3b8", fontFamily: "var(--font-mono)", marginBottom: 4 }}
+                      labelStyle={{ color: "#B4BCCB", marginBottom: 4 }}
                       formatter={(val: number) => [`${val} days`, "Frequency"]}
                       labelFormatter={(lbl) => `Return bin ~${lbl}%`}
                     />
-                    <ReferenceLine x={0} stroke="rgba(148,163,184,0.28)" />
-                    <Bar dataKey="count" radius={[2, 2, 0, 0]} isAnimationActive={false}>
+                    <ReferenceLine x={0} stroke="rgba(255,255,255,0.18)" />
+                    <Bar dataKey="count" radius={[3, 3, 0, 0]} isAnimationActive={false}>
                       {tail.histogram.map((bin, idx) => (
                         <Cell
                           key={idx}
-                          fill={bin.is_tail_95 ? "#f43f5e" : "#38bdf8"}
-                          fillOpacity={bin.is_tail_95 ? 0.85 : 0.65}
+                          fill={bin.is_tail_95 ? "#FB7185" : "#38BDF8"}
+                          fillOpacity={bin.is_tail_95 ? 0.88 : 0.72}
                         />
                       ))}
                     </Bar>
@@ -300,27 +305,27 @@ export function RiskPortfolioView({
       </section>
 
       {/* Section 2: Multi-Asset Portfolio Risk & Correlation Matrix */}
-      <section className="surface-panel rounded-lg p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <ShieldAlert className="h-4 w-4 text-accent" />
+      <section className="surface-panel p-6">
+        <div className="flex flex-col gap-3 border-b border-border-subtle pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <h2 className="flex items-center gap-2 text-[15px] font-medium tracking-[-0.015em] text-foreground">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
               Multi-asset portfolio risk &amp; diversification lab
             </h2>
-            <p className="mt-0.5 text-[11px] text-secondary">
+            <p className="mt-0.5 text-[12px] text-muted">
               Select 2–8 instruments across US, IDX, and Macro to compute Euler risk contributions, diversification VaR benefit, and pairwise correlation.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="inline-flex h-8 rounded-md border border-border-subtle bg-canvas p-0.5 text-xs">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="inline-flex h-9 items-center gap-0.5 rounded-[8px] border border-border-subtle bg-canvas p-0.5 text-[12px]">
               <button
                 type="button"
                 onClick={() => setWeighting("inverse_vol")}
-                className={`rounded px-2.5 font-medium ${
+                className={`tap-press h-full rounded-[6px] px-2.5 font-medium cursor-pointer ${
                   weighting === "inverse_vol"
-                    ? "bg-elevated text-accent ring-1 ring-accent/40"
-                    : "text-secondary hover:text-foreground"
+                    ? "bg-elevated text-foreground"
+                    : "text-muted hover:text-foreground"
                 }`}
               >
                 Inverse-Vol
@@ -328,10 +333,10 @@ export function RiskPortfolioView({
               <button
                 type="button"
                 onClick={() => setWeighting("equal")}
-                className={`rounded px-2.5 font-medium ${
+                className={`tap-press h-full rounded-[6px] px-2.5 font-medium cursor-pointer ${
                   weighting === "equal"
-                    ? "bg-elevated text-accent ring-1 ring-accent/40"
-                    : "text-secondary hover:text-foreground"
+                    ? "bg-elevated text-foreground"
+                    : "text-muted hover:text-foreground"
                 }`}
               >
                 Equal Weight
@@ -341,7 +346,7 @@ export function RiskPortfolioView({
               type="button"
               onClick={() => void loadPortfolioRisk(basket, weighting)}
               disabled={portLoading}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-canvas hover:opacity-90 disabled:opacity-60"
+              className="btn-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-[12.5px] font-medium"
             >
               {portLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
               <span>Recompute</span>
@@ -350,7 +355,7 @@ export function RiskPortfolioView({
         </div>
 
         {/* Interactive Ticker Basket Chips */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-4 flex flex-wrap gap-1.5">
           {universe
             .filter((u) => u.bars_count > 0 && u.symbol !== "^VIX")
             .map((u) => {
@@ -360,10 +365,10 @@ export function RiskPortfolioView({
                   key={u.symbol}
                   type="button"
                   onClick={() => toggleBasketSymbol(u.symbol)}
-                  className={`rounded border px-2 py-1 font-mono text-[11px] transition-colors ${
+                  className={`tap-press rounded-[6px] border px-2.5 py-1 font-mono text-[11.5px] cursor-pointer ${
                     active
-                      ? "border-accent/60 bg-accent/15 text-accent"
-                      : "border-border-subtle bg-canvas text-secondary hover:border-border-strong hover:text-foreground"
+                      ? "border-accent/50 bg-accent/14 text-accent"
+                      : "border-border-subtle bg-canvas text-muted hover:border-border-strong hover:text-foreground"
                   }`}
                 >
                   {u.symbol}
@@ -373,57 +378,62 @@ export function RiskPortfolioView({
         </div>
 
         {portError ? (
-          <div className="mt-3 rounded-md border border-loss/40 bg-loss/10 px-3 py-2 text-xs text-foreground">
+          <div className="mt-4 rounded-[10px] bg-loss/12 px-4 py-3 text-[12.5px] text-foreground">
             {portError}
           </div>
         ) : null}
 
-        {portRisk ? (
-          <div className="mt-4 space-y-4">
-            {/* Portfolio Risk KPI Bar */}
-            <div className="grid grid-cols-2 divide-x divide-y divide-border-subtle rounded-md border border-border-subtle bg-canvas/50 sm:grid-cols-5 sm:divide-y-0">
-              <div className="p-3">
-                <div className="text-[11px] text-secondary">Portfolio CAGR</div>
-                <div className={`mt-0.5 font-mono text-base font-semibold tabular-nums ${portRisk.cagr_pct >= 0 ? "text-gain" : "text-loss"}`}>
+        {!portRisk && portLoading ? (
+          <div className="mt-4 space-y-4" aria-busy="true">
+            <div className="skeleton h-[84px] rounded-[10px]" />
+            <div className="skeleton h-[210px] rounded-[10px]" />
+          </div>
+        ) : portRisk ? (
+          <div className="panel-enter mt-4 space-y-4">
+            {/* Portfolio Risk Hairline KPI Bar */}
+            <div className="inner-well grid grid-cols-2 divide-x divide-y divide-border-subtle sm:grid-cols-5 sm:divide-y-0">
+              <div className="p-4">
+                <div className="text-[11.5px] text-muted">Portfolio CAGR</div>
+                <div className={`mt-1 text-[20px] font-normal tabular-nums ${portRisk.cagr_pct >= 0 ? "text-gain" : "text-loss"}`}>
                   {formatSignedPct(portRisk.cagr_pct)}
                 </div>
-                <div className="font-mono text-[10px] text-muted tabular-nums">
-                  End {formatCompactCurrency(portRisk.ending_equity)} · {portRisk.overlapping_days}d
+                <div className="mt-0.5 text-[11px] text-muted tabular-nums">
+                  End {formatCompactCurrency(portRisk.ending_equity)}, {portRisk.overlapping_days}d
                 </div>
               </div>
-              <div className="p-3">
-                <div className="text-[11px] text-secondary">Portfolio Sharpe</div>
-                <div className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
+              <div className="p-4">
+                <div className="text-[11.5px] text-muted">Portfolio Sharpe</div>
+                <div className="mt-1 text-[20px] font-normal text-foreground tabular-nums">
                   {formatRatio(portRisk.sharpe_ratio)}
                 </div>
-                <div className="font-mono text-[10px] text-muted tabular-nums">
+                <div className="mt-0.5 text-[11px] text-muted tabular-nums">
                   Vol {portRisk.tail_risk.annualized_volatility_pct.toFixed(1)}%
                 </div>
               </div>
-              <div className="p-3">
-                <div className="text-[11px] text-secondary">Portfolio VaR 95%</div>
-                <div className="mt-0.5 font-mono text-base font-semibold text-warn tabular-nums">
+              <div className="p-4">
+                <div className="text-[11.5px] text-muted">Portfolio VaR 95%</div>
+                <div className="mt-1 text-[20px] font-normal text-warn tabular-nums">
                   {portRisk.tail_risk.historical.var_95_pct.toFixed(2)}%
                 </div>
-                <div className="font-mono text-[10px] text-muted tabular-nums">
+                <div className="mt-0.5 text-[11px] text-muted tabular-nums">
                   CVaR {portRisk.tail_risk.historical.cvar_95_pct.toFixed(2)}%
                 </div>
               </div>
-              <div className="p-3">
-                <div className="text-[11px] text-secondary">Diversification benefit</div>
-                <div className="mt-0.5 font-mono text-base font-semibold text-accent tabular-nums">
+              <div className="p-4">
+                <div className="text-[11.5px] text-muted">Diversification lift</div>
+                <div className="mt-1 text-[20px] font-normal text-accent tabular-nums">
                   +{portRisk.diversification_benefit_pct.toFixed(1)}%
                 </div>
-                <div className="font-mono text-[10px] text-muted tabular-nums">
+                <div className="mt-0.5 text-[11px] text-muted tabular-nums">
                   Undiv VaR {portRisk.undiversified_var_95_pct.toFixed(2)}%
                 </div>
               </div>
-              <div className="p-3">
-                <div className="text-[11px] text-secondary">Max drawdown</div>
-                <div className="mt-0.5 font-mono text-base font-semibold text-loss tabular-nums">
+              <div className="col-span-2 p-4 sm:col-span-1">
+                <div className="text-[11.5px] text-muted">Max drawdown</div>
+                <div className="mt-1 text-[20px] font-normal text-loss tabular-nums">
                   {portRisk.max_drawdown_pct.toFixed(2)}%
                 </div>
-                <div className="font-mono text-[10px] text-muted tabular-nums">
+                <div className="mt-0.5 font-mono text-[10.5px] text-muted tabular-nums">
                   {portRisk.start_date} → {portRisk.end_date}
                 </div>
               </div>
@@ -431,60 +441,62 @@ export function RiskPortfolioView({
 
             {/* Portfolio Cumulative Equity Curve */}
             {portRisk.equity_curve.length > 1 ? (
-              <div className="rounded-md border border-border-subtle bg-canvas/40 p-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="inner-well p-4">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
                   <span className="font-medium text-secondary">
-                    Cumulative portfolio growth ({portRisk.weighting === "inverse_vol" ? "Inverse-Vol" : "Equal Weight"} · {portRisk.symbols.length} assets)
+                    Cumulative portfolio growth ({portRisk.weighting === "inverse_vol" ? "Inverse-Vol" : "Equal Weight"},{" "}
+                    {portRisk.symbols.length} assets)
                   </span>
-                  <span className="font-mono text-muted tabular-nums">
+                  <span className="text-muted tabular-nums">
                     Start {formatEquity(portRisk.initial_capital)} → End{" "}
-                    <span className={portRisk.ending_equity >= portRisk.initial_capital ? "text-gain" : "text-loss"}>
+                    <span className={portRisk.ending_equity >= portRisk.initial_capital ? "font-medium text-gain" : "font-medium text-loss"}>
                       {formatEquity(portRisk.ending_equity)}
                     </span>
                   </span>
                 </div>
-                <div className="h-[180px] w-full">
+                <div className="h-[184px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={portRisk.equity_curve} margin={{ top: 6, right: 20, left: 4, bottom: 0 }}>
+                    <AreaChart data={portRisk.equity_curve} margin={{ top: 6, right: 16, left: 4, bottom: 0 }}>
                       <defs>
                         <linearGradient id="portEqFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#10b981" stopOpacity={0.22} />
-                          <stop offset="100%" stopColor="#10b981" stopOpacity={0.0} />
+                          <stop offset="0%" stopColor="#34D399" stopOpacity={0.24} />
+                          <stop offset="100%" stopColor="#34D399" stopOpacity={0.0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid stroke="rgba(148,163,184,0.08)" strokeDasharray="3 3" vertical={false} />
+                      <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
                       <XAxis
                         dataKey="date"
-                        tick={{ fill: "#64748b", fontSize: 10, fontFamily: "var(--font-mono)" }}
+                        tick={{ fill: "#858FA3", fontSize: 10.5 }}
                         tickLine={false}
+                        axisLine={false}
                         minTickGap={52}
-                        padding={{ left: 6, right: 16 }}
+                        padding={{ left: 6, right: 14 }}
                       />
                       <YAxis
                         tickFormatter={(v: number) => formatCompactCurrency(v)}
-                        tick={{ fill: "#64748b", fontSize: 10, fontFamily: "var(--font-mono)" }}
+                        tick={{ fill: "#858FA3", fontSize: 10.5 }}
                         tickLine={false}
                         axisLine={false}
                         width={62}
                         domain={["auto", "auto"]}
                       />
-                      <ReferenceLine y={portRisk.initial_capital} stroke="rgba(148,163,184,0.22)" strokeDasharray="2 4" />
+                      <ReferenceLine y={portRisk.initial_capital} stroke="rgba(255,255,255,0.14)" strokeDasharray="3 4" />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: "#1c2533",
-                          border: "1px solid rgba(148,163,184,0.28)",
-                          borderRadius: 6,
-                          fontSize: 11,
-                          color: "#f1f5f9",
+                          backgroundColor: "#242A38",
+                          border: "1px solid rgba(255,255,255,0.12)",
+                          borderRadius: 10,
+                          fontSize: 12,
+                          color: "#F4F6FA",
                         }}
-                        labelStyle={{ color: "#94a3b8", fontFamily: "var(--font-mono)", marginBottom: 4 }}
+                        labelStyle={{ color: "#B4BCCB", marginBottom: 4 }}
                         formatter={(val: number) => [formatEquity(val), "Portfolio Equity"]}
                       />
                       <Area
                         type="monotone"
                         dataKey="portfolio_equity"
-                        stroke="#10b981"
-                        strokeWidth={1.8}
+                        stroke="#34D399"
+                        strokeWidth={1.9}
                         fill="url(#portEqFill)"
                         isAnimationActive={false}
                       />
@@ -496,76 +508,72 @@ export function RiskPortfolioView({
 
             {/* Allocations + Correlation Matrix */}
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <div className="overflow-x-auto rounded-md border border-border-subtle">
-                <div className="border-b border-border-subtle bg-canvas/60 px-3 py-2 text-xs font-medium text-foreground">
+              <div className="overflow-x-auto">
+                <div className="mb-2 text-[13px] font-medium text-foreground">
                   Weights &amp; Euler risk contributions
                 </div>
-                <table className="w-full border-collapse text-left text-xs">
+                <table className="w-full border-collapse text-left text-[12.5px]">
                   <thead>
-                    <tr className="border-b border-border-subtle text-[11px] text-secondary">
-                      <th className="px-3 py-2 font-medium">Asset</th>
-                      <th className="px-3 py-2 text-right font-medium">Weight</th>
-                      <th className="px-3 py-2 text-right font-medium">Risk contrib</th>
-                      <th className="px-3 py-2 text-right font-medium">Ann. vol</th>
-                      <th className="px-3 py-2 text-right font-medium">VaR 95%</th>
+                    <tr className="border-b border-border-subtle text-[11.5px] font-medium text-muted">
+                      <th className="py-2 pr-3">Asset</th>
+                      <th className="px-3 py-2 text-right">Weight</th>
+                      <th className="px-3 py-2 text-right">Risk contrib</th>
+                      <th className="px-3 py-2 text-right">Ann. vol</th>
+                      <th className="py-2 pl-3 text-right">VaR 95%</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-subtle font-mono tabular-nums">
+                  <tbody className="divide-y divide-border-subtle tabular-nums">
                     {portRisk.allocations.map((a) => (
-                      <tr key={a.symbol} className="hover:bg-elevated/40">
-                        <td className="px-3 py-2 font-semibold text-foreground">{a.symbol}</td>
+                      <tr key={a.symbol} className="hover:bg-white/[0.02]">
+                        <td className="py-2 pr-3 font-mono font-medium text-foreground">{a.symbol}</td>
                         <td className="px-3 py-2 text-right text-accent">{a.weight_pct.toFixed(1)}%</td>
                         <td className="px-3 py-2 text-right text-foreground">{a.risk_contribution_pct.toFixed(1)}%</td>
                         <td className="px-3 py-2 text-right text-secondary">{a.standalone_vol_pct.toFixed(1)}%</td>
-                        <td className="px-3 py-2 text-right text-loss">{a.standalone_var_95_pct.toFixed(2)}%</td>
+                        <td className="py-2 pl-3 text-right text-loss">{a.standalone_var_95_pct.toFixed(2)}%</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
 
-              <div className="overflow-x-auto rounded-md border border-border-subtle">
-                <div className="border-b border-border-subtle bg-canvas/60 px-3 py-2 text-xs font-medium text-foreground">
-                  Pairwise daily return correlation matrix
+              <div className="overflow-x-auto">
+                <div className="mb-2 text-[13px] font-medium text-foreground">
+                  Pairwise daily return correlation
                 </div>
-                <div className="p-2.5">
-                  <table className="w-full border-separate border-spacing-1 text-center font-mono text-[11px] tabular-nums">
-                    <thead>
-                      <tr className="text-muted">
-                        <th className="px-2 py-1 text-left" />
-                        {portRisk.symbols.map((s) => (
-                          <th key={s} className="px-1.5 py-1 font-medium text-secondary">
-                            {s}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {portRisk.correlation_matrix.map((row) => (
-                        <tr key={row.symbol}>
-                          <td className="px-2 py-1.5 text-left font-semibold text-foreground">
-                            {row.symbol}
-                          </td>
-                          {portRisk.symbols.map((col) => {
-                            const v = row.values[col];
-                            return (
-                              <td
-                                key={col}
-                                className={`rounded px-1.5 py-1.5 ${
-                                  row.symbol === col
-                                    ? "bg-elevated text-muted"
-                                    : corrCellClass(v)
-                                }`}
-                              >
-                                {v.toFixed(2)}
-                              </td>
-                            );
-                          })}
-                        </tr>
+                <table className="w-full border-separate border-spacing-1 text-center text-[11.5px] tabular-nums">
+                  <thead>
+                    <tr className="text-muted">
+                      <th className="px-2 py-1 text-left" />
+                      {portRisk.symbols.map((s) => (
+                        <th key={s} className="px-1.5 py-1 font-mono font-medium text-secondary">
+                          {s}
+                        </th>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {portRisk.correlation_matrix.map((row) => (
+                      <tr key={row.symbol}>
+                        <td className="px-2 py-1.5 text-left font-mono font-medium text-foreground">
+                          {row.symbol}
+                        </td>
+                        {portRisk.symbols.map((col) => {
+                          const v = row.values[col];
+                          return (
+                            <td
+                              key={col}
+                              className={`rounded-[6px] px-1.5 py-1.5 ${
+                                row.symbol === col ? "bg-elevated text-muted" : corrCellClass(v)
+                              }`}
+                            >
+                              {v.toFixed(2)}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>

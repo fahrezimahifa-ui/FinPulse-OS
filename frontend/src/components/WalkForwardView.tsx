@@ -1,8 +1,7 @@
 "use client";
 
-import { AlertCircle, Download, GitBranch, Loader2, Play } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, GitBranch, Loader2, Play } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { downloadCsv } from "@/lib/csv";
 import {
   Area,
   CartesianGrid,
@@ -14,8 +13,16 @@ import {
   YAxis,
 } from "recharts";
 import { fetchWalkForward } from "@/lib/api";
-import { computePresetStartDate, formatCompactCurrency, formatEquity, formatRatio, formatSignedPct } from "@/lib/format";
+import { downloadCsv } from "@/lib/csv";
+import {
+  computePresetStartDate,
+  formatCompactCurrency,
+  formatEquity,
+  formatRatio,
+  formatSignedPct,
+} from "@/lib/format";
 import type { StrategyDefinition, UniverseAsset, WalkForwardResult } from "@/lib/types";
+import { HatchedProgressBar } from "./MicroCharts";
 import type { DatePreset } from "./StrategyControlBar";
 
 interface WalkForwardViewProps {
@@ -67,27 +74,38 @@ export function WalkForwardView({
     } finally {
       setLoading(false);
     }
-  }, [selectedSymbol, selectedAsset?.latest_date, strategyId, trainBars, testBars, windowPreset, initialCapital, feeBps, slippageBps]);
+  }, [
+    selectedSymbol,
+    selectedAsset?.latest_date,
+    strategyId,
+    trainBars,
+    testBars,
+    windowPreset,
+    initialCapital,
+    feeBps,
+    slippageBps,
+  ]);
 
   useEffect(() => {
     void runWfo();
   }, [runWfo]);
 
   const currency = result?.currency ?? selectedAsset?.currency ?? "USD";
+  const posFoldRatio = result ? Math.max(0.05, Math.min(0.95, result.summary.positive_oos_folds_pct / 100)) : 0.5;
 
   return (
-    <div className="space-y-3.5">
-      <section className="surface-panel rounded-lg p-3.5">
+    <div className="space-y-4">
+      <section className="surface-panel p-5">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[200px] flex-1 sm:max-w-[240px]">
-            <label htmlFor="wfo-strategy" className="mb-1 block text-[11px] font-medium text-secondary">
+            <label htmlFor="wfo-strategy" className="mb-1.5 block text-[11.5px] font-medium text-muted">
               Strategy to optimize
             </label>
             <select
               id="wfo-strategy"
               value={strategyId}
               onChange={(e) => onStrategyChange(e.target.value)}
-              className="h-9 w-full rounded-md border border-border-subtle bg-canvas px-2.5 text-xs font-medium text-foreground focus:border-accent focus:outline-none"
+              className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-3 text-[12.5px] font-medium text-foreground focus:border-border-strong focus:outline-none"
             >
               {strategies.map((s) => (
                 <option key={s.id} value={s.id} className="bg-surface text-foreground">
@@ -97,8 +115,8 @@ export function WalkForwardView({
             </select>
           </div>
 
-          <div className="w-[115px]">
-            <label htmlFor="wfo-train" className="mb-1 block text-[11px] font-medium text-secondary">
+          <div className="w-[112px]">
+            <label htmlFor="wfo-train" className="mb-1.5 block text-[11.5px] font-medium text-muted">
               In-sample (bars)
             </label>
             <input
@@ -109,12 +127,12 @@ export function WalkForwardView({
               step={21}
               value={trainBars}
               onChange={(e) => setTrainBars(Math.max(60, parseInt(e.target.value, 10) || 252))}
-              className="h-9 w-full rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-foreground tabular-nums"
+              className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums"
             />
           </div>
 
-          <div className="w-[115px]">
-            <label htmlFor="wfo-test" className="mb-1 block text-[11px] font-medium text-secondary">
+          <div className="w-[112px]">
+            <label htmlFor="wfo-test" className="mb-1.5 block text-[11.5px] font-medium text-muted">
               Out-of-sample
             </label>
             <input
@@ -125,22 +143,22 @@ export function WalkForwardView({
               step={21}
               value={testBars}
               onChange={(e) => setTestBars(Math.max(20, parseInt(e.target.value, 10) || 63))}
-              className="h-9 w-full rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-foreground tabular-nums"
+              className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums"
             />
           </div>
 
           <div>
-            <span className="mb-1 block text-[11px] font-medium text-secondary">Horizon</span>
-            <div className="inline-flex h-9 rounded-md border border-border-subtle bg-canvas p-0.5">
+            <span className="mb-1.5 block text-[11.5px] font-medium text-muted">Horizon</span>
+            <div className="inline-flex h-9 items-center gap-0.5 rounded-[8px] border border-border-subtle bg-canvas p-0.5">
               {(["3Y", "5Y", "MAX"] as DatePreset[]).map((p) => (
                 <button
                   key={p}
                   type="button"
                   onClick={() => setWindowPreset(p)}
-                  className={`rounded px-2.5 font-mono text-xs font-medium ${
+                  className={`tap-press h-full rounded-[6px] px-2.5 text-[12px] font-medium tabular-nums cursor-pointer ${
                     windowPreset === p
-                      ? "bg-elevated text-accent ring-1 ring-accent/40"
-                      : "text-secondary hover:text-foreground"
+                      ? "bg-elevated text-foreground"
+                      : "text-muted hover:text-foreground"
                   }`}
                 >
                   {p}
@@ -154,140 +172,171 @@ export function WalkForwardView({
               type="button"
               onClick={() => void runWfo()}
               disabled={loading}
-              className="inline-flex h-9 min-w-[148px] items-center justify-center gap-1.5 rounded-md bg-accent px-3.5 text-xs font-semibold text-canvas hover:opacity-90 disabled:opacity-60"
+              aria-busy={loading}
+              className="btn-primary inline-flex h-9 min-w-[152px] items-center justify-center gap-1.5 px-4 text-[12.5px] font-medium"
             >
               {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5 fill-current" />}
               <span>{loading ? "Optimizing…" : "Run walk-forward"}</span>
             </button>
           </div>
         </div>
-        <p className="mt-2.5 border-t border-border-subtle pt-2 text-[11px] text-secondary">
+        <p className="mt-3 border-t border-border-subtle pt-3 text-[12px] text-muted">
           Rolling grid search fits parameters strictly on each in-sample window, then compounds performance strictly on unseen out-of-sample bars to quantify overfitting decay.
         </p>
       </section>
 
       {error ? (
-        <div className="flex items-center justify-between rounded-lg border border-loss/40 bg-loss/10 px-3.5 py-2.5 text-xs text-foreground">
+        <div className="flex items-center justify-between rounded-[10px] bg-loss/12 px-4 py-3 text-[12.5px] text-foreground">
           <span className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 text-loss" />
             {error}
           </span>
-          <button type="button" onClick={() => void runWfo()} className="rounded border border-loss/50 px-2.5 py-1">
+          <button type="button" onClick={() => void runWfo()} className="btn-secondary px-3 py-1 text-[12px]">
             Retry
           </button>
         </div>
       ) : null}
 
-      {result ? (
-        <>
-          <section className="surface-panel grid grid-cols-2 divide-x divide-y divide-border-subtle rounded-lg sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
-            <div className="p-3.5">
-              <div className="text-[11px] text-secondary">OOS total return</div>
-              <div className={`mt-1 font-mono text-lg font-semibold tabular-nums ${result.summary.oos_total_return_pct >= 0 ? "text-gain" : "text-loss"}`}>
-                {formatSignedPct(result.summary.oos_total_return_pct)}
+      {!result && loading ? (
+        <div className="space-y-4" aria-busy="true">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+            <div className="skeleton h-[156px] lg:col-span-5" />
+            <div className="skeleton h-[156px] lg:col-span-7" />
+          </div>
+          <div className="skeleton h-[340px]" />
+          <div className="skeleton h-[260px]" />
+        </div>
+      ) : result ? (
+        <div className="panel-enter space-y-4">
+          {/* Asymmetric OOS Summary Bento */}
+          <section className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+            {/* Left Focal OOS Return + Fold Consistency Card */}
+            <div className="surface-panel flex flex-col justify-between p-6 lg:col-span-5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[12px] font-medium text-muted">Stitched OOS total return</span>
+                  <div className="mt-1.5 flex items-baseline gap-2.5">
+                    <span
+                      className={`text-[34px] font-light leading-none tracking-[-0.03em] tabular-nums ${
+                        result.summary.oos_total_return_pct >= 0 ? "text-gain" : "text-loss"
+                      }`}
+                    >
+                      {formatSignedPct(result.summary.oos_total_return_pct)}
+                    </span>
+                    <span className="text-[12px] text-muted tabular-nums">
+                      B&amp;H {formatSignedPct(result.summary.benchmark_total_return_pct, 1)}
+                    </span>
+                  </div>
+                </div>
+                <span className="status-tag bg-accent/14 text-accent tabular-nums">
+                  <CheckCircle2 className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                  WFE {formatRatio(result.summary.walk_forward_efficiency)}x
+                </span>
               </div>
-              <div className="mt-1 font-mono text-[10px] text-muted tabular-nums">
-                B&amp;H {formatSignedPct(result.summary.benchmark_total_return_pct, 1)}
+
+              <div className="mt-4 space-y-1.5">
+                <HatchedProgressBar
+                  segments={[
+                    { ratio: posFoldRatio, tone: "gain", label: "Positive OOS folds" },
+                    { ratio: 1 - posFoldRatio, tone: "hatched-muted", label: "Flat/negative folds" },
+                  ]}
+                  height={6}
+                />
+                <div className="flex items-center justify-between text-[11.5px] text-muted tabular-nums">
+                  <span>{result.summary.positive_oos_folds_pct.toFixed(1)}% positive folds</span>
+                  <span>{result.folds_count} stitched windows</span>
+                </div>
               </div>
             </div>
-            <div className="p-3.5">
-              <div className="text-[11px] text-secondary">OOS CAGR</div>
-              <div className="mt-1 font-mono text-lg font-semibold text-foreground tabular-nums">
-                {formatSignedPct(result.summary.oos_cagr_pct)}
+
+            {/* Right Unified Hairline Metrics Strip */}
+            <div className="surface-panel grid grid-cols-2 divide-x divide-y divide-border-subtle sm:grid-cols-3 sm:divide-y-0 lg:col-span-7">
+              <div className="p-5">
+                <div className="text-[12px] text-muted">OOS CAGR</div>
+                <div className="mt-1.5 text-[24px] font-normal text-foreground tabular-nums">
+                  {formatSignedPct(result.summary.oos_cagr_pct)}
+                </div>
+                <div className="mt-1 text-[11.5px] text-muted tabular-nums">
+                  End {formatCompactCurrency(result.summary.oos_ending_equity, currency)}
+                </div>
               </div>
-              <div className="mt-1 font-mono text-[10px] text-muted tabular-nums">
-                End {formatCompactCurrency(result.summary.oos_ending_equity, currency)}
+              <div className="p-5">
+                <div className="text-[12px] text-muted">OOS Sharpe</div>
+                <div className={`mt-1.5 text-[24px] font-normal tabular-nums ${result.summary.oos_sharpe >= 0.8 ? "text-gain" : "text-foreground"}`}>
+                  {formatRatio(result.summary.oos_sharpe)}
+                </div>
+                <div className="mt-1 text-[11.5px] text-muted tabular-nums">
+                  Avg IS {formatRatio(result.summary.avg_is_sharpe)}
+                </div>
               </div>
-            </div>
-            <div className="p-3.5">
-              <div className="text-[11px] text-secondary">OOS Sharpe</div>
-              <div className={`mt-1 font-mono text-lg font-semibold tabular-nums ${result.summary.oos_sharpe >= 0.8 ? "text-gain" : "text-foreground"}`}>
-                {formatRatio(result.summary.oos_sharpe)}
-              </div>
-              <div className="mt-1 font-mono text-[10px] text-muted tabular-nums">
-                Avg IS {formatRatio(result.summary.avg_is_sharpe)}
-              </div>
-            </div>
-            <div className="p-3.5">
-              <div className="text-[11px] text-secondary">WF efficiency</div>
-              <div className={`mt-1 font-mono text-lg font-semibold tabular-nums ${result.summary.walk_forward_efficiency >= 0.5 ? "text-accent" : "text-warn"}`}>
-                {formatRatio(result.summary.walk_forward_efficiency)}x
-              </div>
-              <div className="mt-1 font-mono text-[10px] text-muted">OOS / IS Sharpe</div>
-            </div>
-            <div className="p-3.5">
-              <div className="text-[11px] text-secondary">OOS max drawdown</div>
-              <div className="mt-1 font-mono text-lg font-semibold text-loss tabular-nums">
-                {result.summary.oos_max_drawdown_pct.toFixed(2)}%
-              </div>
-              <div className="mt-1 font-mono text-[10px] text-muted tabular-nums">
-                {result.folds_count} stitched folds
-              </div>
-            </div>
-            <div className="p-3.5">
-              <div className="text-[11px] text-secondary">Positive folds</div>
-              <div className="mt-1 font-mono text-lg font-semibold text-foreground tabular-nums">
-                {result.summary.positive_oos_folds_pct.toFixed(1)}%
-              </div>
-              <div className="mt-1 font-mono text-[10px] text-muted">
-                {result.train_bars}d IS / {result.test_bars}d OOS
+              <div className="col-span-2 p-5 sm:col-span-1">
+                <div className="text-[12px] text-muted">OOS max drawdown</div>
+                <div className="mt-1.5 text-[24px] font-normal text-loss tabular-nums">
+                  {result.summary.oos_max_drawdown_pct.toFixed(2)}%
+                </div>
+                <div className="mt-1 text-[11.5px] text-muted tabular-nums">
+                  {result.train_bars}d IS / {result.test_bars}d OOS
+                </div>
               </div>
             </div>
           </section>
 
-          <section className="surface-panel rounded-lg p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          {/* Stitched OOS Equity Curve */}
+          <section className="surface-panel p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <GitBranch className="h-4 w-4 text-accent" />
-                  Stitched out-of-sample equity curve — {result.symbol}
+                <h2 className="flex items-center gap-2 text-[15px] font-medium tracking-[-0.015em] text-foreground">
+                  <GitBranch className="h-4 w-4 text-accent" strokeWidth={1.75} />
+                  Stitched out-of-sample equity curve{" "}
+                  <span className="font-mono text-accent">{result.symbol}</span>
                 </h2>
-                <p className="font-mono text-[11px] text-secondary tabular-nums">
+                <p className="mt-0.5 text-[12px] text-muted tabular-nums">
                   OOS window {result.oos_start_date} to {result.oos_end_date} across {result.folds_count} rolling folds
                 </p>
               </div>
             </div>
             <div className="h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={result.oos_equity_curve} margin={{ top: 8, right: 24, left: 4, bottom: 0 }}>
+                <ComposedChart data={result.oos_equity_curve} margin={{ top: 8, right: 20, left: 4, bottom: 0 }}>
                   <defs>
                     <linearGradient id="wfoFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity={0.22} />
-                      <stop offset="100%" stopColor="#10b981" stopOpacity={0.0} />
+                      <stop offset="0%" stopColor="#34D399" stopOpacity={0.24} />
+                      <stop offset="100%" stopColor="#34D399" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="rgba(148,163,184,0.09)" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
                   <XAxis
                     dataKey="date"
-                    tick={{ fill: "#64748b", fontSize: 11, fontFamily: "var(--font-mono)" }}
+                    tick={{ fill: "#858FA3", fontSize: 11 }}
                     tickLine={false}
+                    axisLine={{ stroke: "rgba(255,255,255,0.08)" }}
                     minTickGap={52}
-                    padding={{ left: 6, right: 16 }}
+                    padding={{ left: 6, right: 14 }}
                   />
                   <YAxis
                     tickFormatter={(v: number) => formatCompactCurrency(v, currency)}
-                    tick={{ fill: "#64748b", fontSize: 11, fontFamily: "var(--font-mono)" }}
+                    tick={{ fill: "#858FA3", fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
-                    width={68}
+                    width={66}
                     domain={["auto", "auto"]}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "#1c2533",
-                      border: "1px solid rgba(148,163,184,0.28)",
-                      borderRadius: 6,
-                      fontSize: 11,
-                      color: "#f1f5f9",
+                      backgroundColor: "#242A38",
+                      border: "1px solid rgba(255,255,255,0.12)",
+                      borderRadius: 10,
+                      fontSize: 12,
+                      color: "#F4F6FA",
                     }}
-                    labelStyle={{ color: "#94a3b8", fontFamily: "var(--font-mono)", marginBottom: 4 }}
+                    labelStyle={{ color: "#B4BCCB", marginBottom: 4 }}
                     formatter={(val: number, name: string) => [formatEquity(val, currency), name]}
                   />
                   <Area
                     type="monotone"
                     dataKey="oos_equity"
                     name="Stitched OOS"
-                    stroke="#10b981"
+                    stroke="#34D399"
                     strokeWidth={2}
                     fill="url(#wfoFill)"
                     isAnimationActive={false}
@@ -296,7 +345,7 @@ export function WalkForwardView({
                     type="monotone"
                     dataKey="benchmark_equity"
                     name="Buy & Hold"
-                    stroke="#f59e0b"
+                    stroke="#F59E0B"
                     strokeWidth={1.6}
                     strokeDasharray="4 3"
                     dot={false}
@@ -307,15 +356,30 @@ export function WalkForwardView({
             </div>
           </section>
 
-          <section className="surface-panel overflow-hidden rounded-lg">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2 text-xs font-semibold text-foreground">
-              <span>Walk-forward fold audit ({result.folds.length} folds)</span>
+          {/* Fold Audit Table */}
+          <section className="surface-panel overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-6 py-4">
+              <h2 className="text-[14px] font-medium text-foreground">
+                Walk-forward fold audit ({result.folds.length} folds)
+              </h2>
               <button
                 type="button"
                 onClick={() =>
                   downloadCsv(
                     `finpulse_wfo_${result.symbol}_${result.strategy_id}_${result.oos_end_date}.csv`,
-                    ["fold_id", "train_start", "train_end", "test_start", "test_end", "selected_params", "is_sharpe", "is_return_pct", "oos_sharpe", "oos_return_pct", "benchmark_return_pct"],
+                    [
+                      "fold_id",
+                      "train_start",
+                      "train_end",
+                      "test_start",
+                      "test_end",
+                      "selected_params",
+                      "is_sharpe",
+                      "is_return_pct",
+                      "oos_sharpe",
+                      "oos_return_pct",
+                      "benchmark_return_pct",
+                    ],
                     result.folds.map((f) => [
                       f.fold_id,
                       f.train_start,
@@ -331,49 +395,49 @@ export function WalkForwardView({
                     ])
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded border border-border-subtle bg-elevated px-2.5 py-1 text-[11px] font-medium text-secondary transition-colors hover:border-accent hover:text-foreground"
+                className="btn-secondary inline-flex h-8 items-center gap-1.5 px-3 text-[11.5px] font-medium"
               >
-                <Download className="h-3 w-3" aria-hidden="true" />
+                <Download className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
                 <span>Export CSV</span>
               </button>
             </div>
-            <div className="max-h-[300px] overflow-auto">
-              <table className="w-full border-collapse text-left text-xs">
+            <div className="max-h-[320px] overflow-auto">
+              <table className="w-full min-w-[780px] border-collapse text-left text-[12.5px]">
                 <thead className="sticky top-0 bg-surface">
-                  <tr className="border-b border-border-subtle text-[11px] text-secondary">
-                    <th className="px-3.5 py-2 font-medium">Fold</th>
-                    <th className="px-3 py-2 font-medium">In-sample train</th>
-                    <th className="px-3 py-2 font-medium">Out-of-sample test</th>
-                    <th className="px-3 py-2 font-medium">Selected IS parameters</th>
-                    <th className="px-3 py-2 text-right font-medium">IS Sharpe</th>
-                    <th className="px-3 py-2 text-right font-medium">OOS Sharpe</th>
-                    <th className="px-3 py-2 text-right font-medium">OOS ret</th>
-                    <th className="px-3.5 py-2 text-right font-medium">B&amp;H ret</th>
+                  <tr className="border-b border-border-subtle text-[11.5px] font-medium text-muted">
+                    <th className="px-6 py-3">Fold</th>
+                    <th className="px-3 py-3">In-sample train</th>
+                    <th className="px-3 py-3">Out-of-sample test</th>
+                    <th className="px-3 py-3">Selected parameters</th>
+                    <th className="px-3 py-3 text-right">IS Sharpe</th>
+                    <th className="px-3 py-3 text-right">OOS Sharpe</th>
+                    <th className="px-3 py-3 text-right">OOS ret</th>
+                    <th className="px-6 py-3 text-right">B&amp;H ret</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-subtle font-mono tabular-nums">
+                <tbody className="divide-y divide-border-subtle tabular-nums">
                   {result.folds.map((f) => (
-                    <tr key={f.fold_id} className="hover:bg-elevated/40">
-                      <td className="px-3.5 py-2 text-muted">#{f.fold_id}</td>
-                      <td className="px-3 py-2 text-secondary">
+                    <tr key={f.fold_id} className="hover:bg-white/[0.025]">
+                      <td className="px-6 py-2.5 font-mono text-muted">#{f.fold_id}</td>
+                      <td className="px-3 py-2.5 font-mono text-[12px] text-secondary">
                         {f.train_start} → {f.train_end}
                       </td>
-                      <td className="px-3 py-2 text-foreground">
+                      <td className="px-3 py-2.5 font-mono text-[12px] text-foreground">
                         {f.test_start} → {f.test_end}
                       </td>
-                      <td className="px-3 py-2 text-[11px] text-accent">
+                      <td className="px-3 py-2.5 font-mono text-[11.5px] text-accent">
                         {Object.entries(f.selected_params)
                           .map(([k, v]) => `${k}=${v}`)
                           .join(", ")}
                       </td>
-                      <td className="px-3 py-2 text-right text-secondary">{f.is_sharpe.toFixed(2)}</td>
-                      <td className={`px-3 py-2 text-right font-medium ${f.oos_sharpe >= 0 ? "text-gain" : "text-loss"}`}>
+                      <td className="px-3 py-2.5 text-right text-secondary">{f.is_sharpe.toFixed(2)}</td>
+                      <td className={`px-3 py-2.5 text-right font-medium ${f.oos_sharpe >= 0 ? "text-gain" : "text-loss"}`}>
                         {f.oos_sharpe.toFixed(2)}
                       </td>
-                      <td className={`px-3 py-2 text-right font-medium ${f.oos_return_pct >= 0 ? "text-gain" : "text-loss"}`}>
+                      <td className={`px-3 py-2.5 text-right font-medium ${f.oos_return_pct >= 0 ? "text-gain" : "text-loss"}`}>
                         {formatSignedPct(f.oos_return_pct)}
                       </td>
-                      <td className="px-3.5 py-2 text-right text-secondary">
+                      <td className="px-6 py-2.5 text-right text-secondary">
                         {formatSignedPct(f.benchmark_return_pct)}
                       </td>
                     </tr>
@@ -382,7 +446,7 @@ export function WalkForwardView({
               </table>
             </div>
           </section>
-        </>
+        </div>
       ) : null}
     </div>
   );
