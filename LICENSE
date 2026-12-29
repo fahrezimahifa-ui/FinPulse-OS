@@ -1,21 +1,54 @@
-MIT License
+All Rights Reserved — View & Evaluation Only License
 
 Copyright (c) 2026 Fahrezi Baihaki Mahifa
+Repository: https://github.com/fahrezimahifa-ui/FinPulse-OS
+Live Demo: https://finpulse-os-green.vercel.app
+Portfolio: https://fahrezi-portfolio-3d.vercel.app
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+All rights are reserved. This repository, including its source code,
+quantitative models, dbt warehouse definitions, backend APIs, frontend
+interface, documentation, diagrams, and visual assets (collectively, the
+"Work"), is proprietary and protected under applicable copyright laws.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Permitted Use (Viewing & Evaluation Only)
+You may view and read the source code, documentation, and architecture
+materials in this repository on GitHub (and interact with the official
+live demo) solely to evaluate the author's engineering, data, and
+quantitative research skills (for example, recruiting, hiring, or
+academic review).
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+2. Prohibited Uses
+Without prior written permission from Fahrezi Baihaki Mahifa, you may not:
+- Copy, republish, mirror, or redistribute any substantial portion of the
+  Work.
+- Deploy, host, distribute, sublicense, sell, or use the Work for any
+  commercial or non-commercial application or product.
+- Modify, fork for redistribution, or publish derivative works or clones
+  based on the Work.
+- Remove, obscure, or alter any copyright notice, attribution, or link to
+  the original author.
+- Claim authorship of the Work or submit it (in whole or in part) as your
+  own coursework, capstone, or portfolio project.
+- Scrape or use the Work to train, fine-tune, or populate automated code
+  generation datasets.
+
+3. Prior Commits Notice
+Earlier commits in this repository's history that were published under
+the MIT License remain subject to the terms of that license solely for
+those specific historical snapshots. The current repository state and all
+subsequent commits, versions, and releases are governed exclusively by
+this All Rights Reserved — View & Evaluation Only License.
+
+4. Third-Party Components
+Third-party open-source packages and libraries referenced in manifests
+remain the property of their respective copyright holders and are
+governed by their own licenses.
+
+5. No Warranty
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+
+For permission or licensing inquiries, contact Fahrezi Baihaki Mahifa via
+https://fahrezi-portfolio-3d.vercel.app or
+https://www.linkedin.com/in/fahrezimahifa.

@@ -1,0 +1,20 @@
+NOTICE — Authorship & Provenance
+
+Project: FinPulse OS
+Author: Fahrezi Baihaki Mahifa
+Affiliation: Universitas Multimedia Nusantara, Tangerang, Indonesia
+Canonical Portfolio: https://fahrezi-portfolio-3d.vercel.app
+Live Demo: https://finpulse-os-green.vercel.app
+Repository: https://github.com/fahrezimahifa-ui/FinPulse-OS
+GitHub Profile: https://github.com/fahrezimahifa-ui
+LinkedIn: https://www.linkedin.com/in/fahrezimahifa
+
+Copyright (c) 2026 Fahrezi Baihaki Mahifa. All rights reserved.
+
+This repository is publicly readable for viewing and evaluation only.
+Copying, redeploying, redistributing, claiming authorship, or submitting
+this project as your own work is prohibited without written permission.
+See LICENSE for full terms.
+
+Third-party libraries listed in frontend/package.json and
+backend/pyproject.toml retain their respective upstream licenses.
