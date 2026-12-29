@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import React, { useMemo } from "react";
 import { ShieldCheck, TrendingDown, TrendingUp } from "lucide-react";
 import { formatCompactCurrency, formatRatio, formatSignedPct } from "@/lib/format";
 import type { BacktestMetrics, EquityPoint } from "@/lib/types";
@@ -28,7 +28,7 @@ function sampleSeries<T>(arr: T[], count: number): T[] {
   return out;
 }
 
-export function KpiRibbon({
+export const KpiRibbon = React.memo(function KpiRibbon({
   metrics,
   equityCurve,
   currency = "USD",
@@ -66,6 +66,7 @@ export function KpiRibbon({
 
   const beatBenchmark = metrics.excess_return_pct >= 0;
   const exposedRatio = Math.max(0.05, Math.min(0.95, metrics.exposure_pct / 100));
+  const metricKey = `${metrics.total_return_pct.toFixed(2)}-${metrics.sharpe_ratio.toFixed(2)}-${metrics.total_trades}`;
 
   return (
     <section
@@ -89,7 +90,7 @@ export function KpiRibbon({
             </span>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div key={`ret-${metricKey}`} className="value-swap mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="text-[34px] font-light leading-none tracking-[-0.035em] text-white tabular-nums sm:text-[40px]">
               {formatSignedPct(metrics.total_return_pct)}
             </span>
@@ -124,7 +125,7 @@ export function KpiRibbon({
                 Sharpe {formatRatio(metrics.sharpe_ratio)}
               </span>
             </div>
-            <div className="mt-1.5 flex items-baseline gap-2.5">
+            <div key={`cagr-${metricKey}`} className="value-swap mt-1.5 flex items-baseline gap-2.5">
               <span className="text-[24px] font-normal leading-tight tracking-[-0.025em] text-foreground tabular-nums">
                 {formatSignedPct(metrics.cagr_pct)}
               </span>
@@ -149,7 +150,7 @@ export function KpiRibbon({
                 B&amp;H {metrics.benchmark_max_drawdown_pct.toFixed(1)}%
               </span>
             </div>
-            <div className="mt-1.5 flex items-baseline gap-2.5">
+            <div key={`dd-${metricKey}`} className="value-swap mt-1.5 flex items-baseline gap-2.5">
               <span className="text-[24px] font-normal leading-tight tracking-[-0.025em] text-foreground tabular-nums">
                 {metrics.max_drawdown_pct.toFixed(2)}%
               </span>
@@ -226,4 +227,4 @@ export function KpiRibbon({
       </div>
     </section>
   );
-}
+});

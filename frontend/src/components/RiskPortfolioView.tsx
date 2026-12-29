@@ -24,7 +24,13 @@ import {
   formatSignedPct,
 } from "@/lib/format";
 import type { AssetRiskResult, PortfolioRiskResult, UniverseAsset } from "@/lib/types";
+import { SegmentedControl } from "./SegmentedControl";
 import type { DatePreset } from "./StrategyControlBar";
+
+const WEIGHTING_OPTIONS = [
+  { id: "inverse_vol", label: "Inverse-Vol" },
+  { id: "equal", label: "Equal Weight" },
+] as const;
 
 interface RiskPortfolioViewProps {
   selectedSymbol: string;
@@ -287,7 +293,7 @@ export function RiskPortfolioView({
                       labelFormatter={(lbl) => `Return bin ~${lbl}%`}
                     />
                     <ReferenceLine x={0} stroke="rgba(255,255,255,0.18)" />
-                    <Bar dataKey="count" radius={[3, 3, 0, 0]} isAnimationActive={false}>
+                    <Bar dataKey="count" radius={[3, 3, 0, 0]} animationDuration={260} animationEasing="ease-out">
                       {tail.histogram.map((bin, idx) => (
                         <Cell
                           key={idx}
@@ -318,30 +324,13 @@ export function RiskPortfolioView({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <div className="inline-flex h-9 items-center gap-0.5 rounded-[8px] border border-border-subtle bg-canvas p-0.5 text-[12px]">
-              <button
-                type="button"
-                onClick={() => setWeighting("inverse_vol")}
-                className={`tap-press h-full rounded-[6px] px-2.5 font-medium cursor-pointer ${
-                  weighting === "inverse_vol"
-                    ? "bg-elevated text-foreground"
-                    : "text-muted hover:text-foreground"
-                }`}
-              >
-                Inverse-Vol
-              </button>
-              <button
-                type="button"
-                onClick={() => setWeighting("equal")}
-                className={`tap-press h-full rounded-[6px] px-2.5 font-medium cursor-pointer ${
-                  weighting === "equal"
-                    ? "bg-elevated text-foreground"
-                    : "text-muted hover:text-foreground"
-                }`}
-              >
-                Equal Weight
-              </button>
-            </div>
+            <SegmentedControl
+              options={WEIGHTING_OPTIONS}
+              value={weighting}
+              onChange={setWeighting}
+              ariaLabel="Portfolio weighting method"
+              size="sm"
+            />
             <button
               type="button"
               onClick={() => void loadPortfolioRisk(basket, weighting)}
@@ -389,7 +378,12 @@ export function RiskPortfolioView({
             <div className="skeleton h-[210px] rounded-[10px]" />
           </div>
         ) : portRisk ? (
-          <div className="panel-enter mt-4 space-y-4">
+          <div
+            key={`${portRisk.weighting}-${portRisk.symbols.join(",")}`}
+            className={`panel-enter mt-4 space-y-4 transition-opacity duration-150 ${
+              portLoading ? "opacity-65" : "opacity-100"
+            }`}
+          >
             {/* Portfolio Risk Hairline KPI Bar */}
             <div className="inner-well grid grid-cols-2 divide-x divide-y divide-border-subtle sm:grid-cols-5 sm:divide-y-0">
               <div className="p-4">
@@ -498,7 +492,8 @@ export function RiskPortfolioView({
                         stroke="#34D399"
                         strokeWidth={1.9}
                         fill="url(#portEqFill)"
-                        isAnimationActive={false}
+                        animationDuration={260}
+                        animationEasing="ease-out"
                       />
                     </AreaChart>
                   </ResponsiveContainer>

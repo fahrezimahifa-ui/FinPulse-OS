@@ -255,12 +255,12 @@ export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewPro
                 <th className="px-6 py-3">200D Trend</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-subtle tabular-nums">
+            <tbody key={`${sortCol}-${sortDesc}`} className="panel-enter divide-y divide-border-subtle tabular-nums">
               {sortedRows.map((r) => (
                 <tr
                   key={r.symbol}
                   onClick={() => onJumpToSymbol(r.symbol)}
-                  className="cursor-pointer transition-colors hover:bg-white/[0.03]"
+                  className="interactive-row cursor-pointer hover:bg-white/[0.03]"
                 >
                   <td className="px-6 py-2.5 font-mono font-medium text-accent">{r.symbol}</td>
                   <td className="px-3 py-2.5 text-[12px] text-secondary">{r.asset_class}</td>

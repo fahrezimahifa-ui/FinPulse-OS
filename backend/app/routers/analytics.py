@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from app.quant.regimes import detect_market_regimes
 from app.quant.risk import analyze_portfolio_risk, compute_tail_risk_metrics
@@ -16,9 +17,11 @@ from app.schemas import (
     RegimeRequest,
     WalkForwardRequest,
 )
+from app.security import enforce_rate_limit
 from pipeline.db import get_connection, resolve_db_path
 
 router = APIRouter(prefix="/api", tags=["analytics"])
+_SAFE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def _load_symbol_bars(
@@ -64,7 +67,8 @@ def _load_symbol_bars(
 
 
 @router.post("/risk/asset")
-def get_asset_risk(request: AssetRiskRequest) -> dict[str, Any]:
+def get_asset_risk(request: AssetRiskRequest, http_request: Request) -> dict[str, Any]:
+    enforce_rate_limit(http_request, "risk", limit=45, window_sec=60)
     df, meta = _load_symbol_bars(request.symbol, request.start_date, request.end_date)
     returns = df["close"].astype(float).pct_change().dropna()
     try:
@@ -86,7 +90,8 @@ def get_asset_risk(request: AssetRiskRequest) -> dict[str, Any]:
 
 
 @router.post("/risk/portfolio")
-def get_portfolio_risk(request: PortfolioRiskRequest) -> dict[str, Any]:
+def get_portfolio_risk(request: PortfolioRiskRequest, http_request: Request) -> dict[str, Any]:
+    enforce_rate_limit(http_request, "risk", limit=45, window_sec=60)
     db_path = resolve_db_path()
     if not db_path.exists():
         raise HTTPException(status_code=503, detail="Market lakehouse not initialized.")
@@ -135,7 +140,8 @@ def get_portfolio_risk(request: PortfolioRiskRequest) -> dict[str, Any]:
 
 
 @router.post("/walk-forward")
-def execute_walk_forward(request: WalkForwardRequest) -> dict[str, Any]:
+def execute_walk_forward(request: WalkForwardRequest, http_request: Request) -> dict[str, Any]:
+    enforce_rate_limit(http_request, "wfo", limit=20, window_sec=60)
     df, meta = _load_symbol_bars(request.symbol, request.start_date, request.end_date)
     try:
         res = run_walk_forward(
@@ -156,7 +162,8 @@ def execute_walk_forward(request: WalkForwardRequest) -> dict[str, Any]:
 
 
 @router.post("/regimes")
-def get_market_regimes(request: RegimeRequest) -> dict[str, Any]:
+def get_market_regimes(request: RegimeRequest, http_request: Request) -> dict[str, Any]:
+    enforce_rate_limit(http_request, "regimes", limit=20, window_sec=60)
     df, meta = _load_symbol_bars(request.symbol, request.start_date, request.end_date)
     try:
         res = detect_market_regimes(
@@ -192,6 +199,8 @@ def get_dbt_gold_marts() -> dict[str, Any]:
             return {"dbt_ready": False, "scorecard": [], "asset_class_summary": []}
 
         gold_schema = schema_map["mart_asset_scorecard"]
+        if not _SAFE_IDENT_RE.match(str(gold_schema)):
+            raise HTTPException(status_code=500, detail="Invalid warehouse schema identifier.")
         scorecard_df = conn.execute(
             f"""
             SELECT

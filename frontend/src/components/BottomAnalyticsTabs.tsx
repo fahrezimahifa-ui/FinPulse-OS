@@ -12,6 +12,7 @@ import { useMemo, useState } from "react";
 import { downloadCsv } from "@/lib/csv";
 import { formatEquity, formatPrice, formatSignedPct } from "@/lib/format";
 import type { BacktestResult, LakehouseHealth } from "@/lib/types";
+import { SegmentedControl } from "./SegmentedControl";
 
 interface BottomAnalyticsTabsProps {
   result: BacktestResult | null;
@@ -71,61 +72,42 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
     }
   }
 
+  const tabOptions = useMemo(
+    () =>
+      [
+        { id: "trades", label: `Trade log (${result?.trades.length ?? 0})` },
+        { id: "monthly", label: "Monthly returns" },
+        { id: "lakehouse", label: "Lakehouse health" },
+      ] as const,
+    [result?.trades.length]
+  );
+
+  const checkOptions = useMemo(
+    () =>
+      lakehouse
+        ? ([
+            { id: "ALL", label: `All (${lakehouse.quality_checks.length})` },
+            {
+              id: "ISSUES",
+              label: `Warn/Fail (${lakehouse.quality_summary.WARN + lakehouse.quality_summary.FAIL})`,
+            },
+            { id: "PASS", label: `Pass (${lakehouse.quality_summary.PASS})` },
+          ] as const)
+        : ([] as const),
+    [lakehouse]
+  );
+
   return (
     <section className="surface-panel overflow-hidden">
-      {/* FinTrack-Style Segmented Header Bar */}
+      {/* FinTrack-Style Sliding-Pill Segmented Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-6 py-4">
-        <div
-          className="inline-flex flex-wrap items-center gap-1 rounded-[8px] bg-canvas p-1"
-          role="tablist"
-          aria-label="Analytics views"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "trades"}
-            onClick={() => setActiveTab("trades")}
-            className={`tap-press rounded-[6px] px-3 py-1.5 text-[12px] font-medium cursor-pointer ${
-              activeTab === "trades"
-                ? "bg-elevated text-foreground"
-                : "text-muted hover:text-foreground"
-            }`}
-          >
-            Trade log{" "}
-            <span className="ml-1 text-[11px] text-muted tabular-nums">
-              ({result?.trades.length ?? 0})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "monthly"}
-            onClick={() => setActiveTab("monthly")}
-            className={`tap-press rounded-[6px] px-3 py-1.5 text-[12px] font-medium cursor-pointer ${
-              activeTab === "monthly"
-                ? "bg-elevated text-foreground"
-                : "text-muted hover:text-foreground"
-            }`}
-          >
-            Monthly returns
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "lakehouse"}
-            onClick={() => setActiveTab("lakehouse")}
-            className={`tap-press inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-[12px] font-medium cursor-pointer ${
-              activeTab === "lakehouse"
-                ? "bg-elevated text-foreground"
-                : "text-muted hover:text-foreground"
-            }`}
-          >
-            <Database className="h-3.5 w-3.5" strokeWidth={1.7} aria-hidden="true" />
-            <span>Lakehouse health</span>
-          </button>
-        </div>
+        <SegmentedControl
+          options={tabOptions}
+          value={activeTab}
+          onChange={setActiveTab}
+          ariaLabel="Analytics views"
+          size="sm"
+        />
 
         {activeTab === "trades" && result && sortedTrades.length > 0 ? (
           <button
@@ -171,26 +153,13 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
         ) : null}
 
         {activeTab === "lakehouse" && lakehouse ? (
-          <div className="inline-flex items-center gap-1 rounded-[8px] bg-canvas p-1 text-[11.5px]">
-            {(["ALL", "ISSUES", "PASS"] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setCheckFilter(f)}
-                className={`tap-press rounded-[6px] px-2.5 py-1 font-medium cursor-pointer ${
-                  checkFilter === f
-                    ? "bg-elevated text-foreground"
-                    : "text-muted hover:text-secondary"
-                }`}
-              >
-                {f === "ALL"
-                  ? `All (${lakehouse.quality_checks.length})`
-                  : f === "ISSUES"
-                  ? `Warn/Fail (${lakehouse.quality_summary.WARN + lakehouse.quality_summary.FAIL})`
-                  : `Pass (${lakehouse.quality_summary.PASS})`}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            options={checkOptions}
+            value={checkFilter}
+            onChange={setCheckFilter}
+            ariaLabel="Filter quality checks"
+            size="xs"
+          />
         ) : null}
       </div>
 
@@ -247,12 +216,12 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
                   <th className="px-6 py-3">Signal audit</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-subtle tabular-nums">
+              <tbody key={`${sortField}-${sortDesc}`} className="panel-enter divide-y divide-border-subtle tabular-nums">
                 {sortedTrades.map((t) => {
                   const pnlTone =
                     t.net_pnl > 0 ? "text-gain" : t.net_pnl < 0 ? "text-loss" : "text-secondary";
                   return (
-                    <tr key={t.trade_id} className="hover:bg-white/[0.025]">
+                    <tr key={t.trade_id} className="interactive-row hover:bg-white/[0.025]">
                       <td className="px-6 py-3 font-mono text-[12px] text-muted">{t.trade_id}</td>
                       <td className="px-3 py-3">
                         <span
@@ -405,9 +374,9 @@ export function BottomAnalyticsTabs({ result, lakehouse }: BottomAnalyticsTabsPr
                     <th className="px-6 py-2.5">Audit detail</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-subtle">
+                <tbody key={checkFilter} className="panel-enter divide-y divide-border-subtle">
                   {filteredChecks.map((chk, i) => (
-                    <tr key={`${chk.symbol}-${chk.check_name}-${i}`} className="hover:bg-white/[0.025]">
+                    <tr key={`${chk.symbol}-${chk.check_name}-${i}`} className="interactive-row hover:bg-white/[0.025]">
                       <td className="px-6 py-2">
                         <span
                           className={`status-tag ${

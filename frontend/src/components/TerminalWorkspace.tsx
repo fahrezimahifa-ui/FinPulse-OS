@@ -18,6 +18,7 @@ import {
   TrendingUp,
   X,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchLakehouseHealth,
@@ -34,14 +35,40 @@ import type {
   UniverseAsset,
 } from "@/lib/types";
 import { BottomAnalyticsTabs } from "./BottomAnalyticsTabs";
-import { DbtMartsView } from "./DbtMartsView";
 import { KpiRibbon } from "./KpiRibbon";
-import { PerformanceCharts } from "./PerformanceCharts";
-import { RegimeView } from "./RegimeView";
-import { RiskPortfolioView } from "./RiskPortfolioView";
 import { type DatePreset, StrategyControlBar } from "./StrategyControlBar";
-import { WalkForwardView } from "./WalkForwardView";
 import { WatchlistRail } from "./WatchlistRail";
+
+function ChartLoadingSkeleton() {
+  return (
+    <section className="surface-panel p-6" aria-busy="true">
+      <div className="skeleton h-4 w-56 rounded-[6px]" />
+      <div className="skeleton mt-4 h-[300px] rounded-[10px]" />
+      <div className="skeleton mt-4 h-[116px] rounded-[10px]" />
+    </section>
+  );
+}
+
+function ModeLoadingSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <div className="skeleton h-[140px]" />
+      <div className="skeleton h-[340px]" />
+    </div>
+  );
+}
+
+const loadPerfCharts = () => import("./PerformanceCharts").then((m) => m.PerformanceCharts);
+const loadRiskView = () => import("./RiskPortfolioView").then((m) => m.RiskPortfolioView);
+const loadWfoView = () => import("./WalkForwardView").then((m) => m.WalkForwardView);
+const loadRegimeView = () => import("./RegimeView").then((m) => m.RegimeView);
+const loadDbtView = () => import("./DbtMartsView").then((m) => m.DbtMartsView);
+
+const PerformanceCharts = dynamic(loadPerfCharts, { ssr: false, loading: ChartLoadingSkeleton });
+const RiskPortfolioView = dynamic(loadRiskView, { loading: ModeLoadingSkeleton });
+const WalkForwardView = dynamic(loadWfoView, { loading: ModeLoadingSkeleton });
+const RegimeView = dynamic(loadRegimeView, { loading: ModeLoadingSkeleton });
+const DbtMartsView = dynamic(loadDbtView, { loading: ModeLoadingSkeleton });
 
 type ResearchMode = "backtest" | "risk" | "walk_forward" | "regimes" | "dbt_marts";
 
@@ -340,6 +367,13 @@ export function TerminalWorkspace() {
 
   const chg1d = selectedAsset?.change_1d_pct ?? null;
 
+  const preloadMode = useCallback((nextMode: ResearchMode) => {
+    if (nextMode === "risk") void loadRiskView();
+    else if (nextMode === "walk_forward") void loadWfoView();
+    else if (nextMode === "regimes") void loadRegimeView();
+    else if (nextMode === "dbt_marts") void loadDbtView();
+  }, []);
+
   const renderNavItem = (item: ModeNavItem, isMobile: boolean, isTreeChild = false) => {
     const Icon = item.icon;
     const isActive = mode === item.id;
@@ -351,6 +385,8 @@ export function TerminalWorkspace() {
         type="button"
         data-mode={item.id}
         title={isCompact ? item.label : undefined}
+        onMouseEnter={() => preloadMode(item.id)}
+        onFocus={() => preloadMode(item.id)}
         onClick={() => handleModeChange(item.id)}
         aria-current={isActive ? "page" : undefined}
         className={`tap-press group flex w-full items-center rounded-[8px] text-[13px] cursor-pointer ${
@@ -458,20 +494,21 @@ export function TerminalWorkspace() {
                     setOpenGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))
                   }
                   aria-expanded={isOpen}
-                  className="flex w-full items-center gap-1.5 px-2.5 py-0.5 text-[11.5px] font-medium text-muted hover:text-foreground cursor-pointer"
+                  className="tap-press flex w-full items-center gap-1.5 rounded-[6px] px-2.5 py-0.5 text-[11.5px] font-medium text-muted hover:text-foreground cursor-pointer"
                 >
                   <span>{group.title}</span>
-                  {isOpen ? (
-                    <ChevronDown className="h-3 w-3 opacity-75" strokeWidth={1.8} />
-                  ) : (
-                    <ChevronRight className="h-3 w-3 opacity-75" strokeWidth={1.8} />
-                  )}
+                  <ChevronDown
+                    className={`chevron-rot h-3 w-3 opacity-75 ${isOpen ? "rotate-0" : "-rotate-90"}`}
+                    strokeWidth={1.8}
+                  />
                 </button>
-                {isOpen && (
-                  <div className="panel-enter ml-3.5 border-l border-white/[0.08] pl-2 space-y-0.5">
-                    {group.items.map((item) => renderNavItem(item, isMobile, true))}
+                <div className="collapse-grid" data-open={isOpen ? "true" : "false"}>
+                  <div className="collapse-inner">
+                    <div className="ml-3.5 border-l border-white/[0.08] py-0.5 pl-2 space-y-0.5">
+                      {group.items.map((item) => renderNavItem(item, isMobile, true))}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             );
           })}
@@ -501,14 +538,16 @@ export function TerminalWorkspace() {
 
   return (
     <div className="flex min-h-screen w-full overflow-x-clip bg-canvas text-foreground">
-      {/* Desktop Sticky Collapsible Unified Sidebar */}
-      <aside
-        className={`hidden shrink-0 border-r border-border-subtle lg:sticky lg:top-0 lg:block lg:h-screen transition-[width] duration-150 ${
+      {/* Desktop Full-Height Rail Column + Viewport-Sticky Nested Scroll Sidebar */}
+      <div
+        className={`sidebar-rail hidden shrink-0 self-stretch border-r border-border-subtle bg-[var(--bg-sidebar)] lg:block ${
           collapsed ? "w-[68px]" : "w-[256px]"
         }`}
       >
-        {renderSidebar(false)}
-      </aside>
+        <aside className="sticky top-0 flex h-[100dvh] flex-col overflow-hidden">
+          {renderSidebar(false)}
+        </aside>
+      </div>
 
       {/* Mobile & Tablet Drawer */}
       {mobileRailOpen ? (
@@ -543,7 +582,7 @@ export function TerminalWorkspace() {
               <Menu className="h-5 w-5" strokeWidth={1.7} />
             </button>
 
-            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[13px]">
+            <nav key={mode} aria-label="Breadcrumb" className="value-swap flex min-w-0 items-center gap-1.5 text-[13px]">
               <span className="hidden text-muted sm:inline">{activeNav.section}</span>
               <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted/70 sm:inline" strokeWidth={1.7} />
               <h1 className="truncate font-medium tracking-[-0.01em] text-foreground">
@@ -554,7 +593,7 @@ export function TerminalWorkspace() {
             {selectedAsset ? (
               <>
                 <span className="hidden h-3.5 w-px bg-border-strong sm:inline-block" aria-hidden="true" />
-                <div className="flex shrink-0 items-center gap-2 text-[12.5px]">
+                <div key={selectedAsset.symbol} className="value-swap flex shrink-0 items-center gap-2 text-[12.5px]">
                   <span className="font-mono font-medium text-accent">{selectedAsset.symbol}</span>
                   <span className="font-medium text-foreground tabular-nums">
                     {formatPrice(selectedAsset.latest_close, selectedAsset.currency)}

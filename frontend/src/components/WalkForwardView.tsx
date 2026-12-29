@@ -23,7 +23,14 @@ import {
 } from "@/lib/format";
 import type { StrategyDefinition, UniverseAsset, WalkForwardResult } from "@/lib/types";
 import { HatchedProgressBar } from "./MicroCharts";
+import { SegmentedControl } from "./SegmentedControl";
 import type { DatePreset } from "./StrategyControlBar";
+
+const HORIZON_OPTIONS = [
+  { id: "3Y", label: "3Y" },
+  { id: "5Y", label: "5Y" },
+  { id: "MAX", label: "MAX" },
+] as const;
 
 interface WalkForwardViewProps {
   selectedSymbol: string;
@@ -149,22 +156,13 @@ export function WalkForwardView({
 
           <div>
             <span className="mb-1.5 block text-[11.5px] font-medium text-muted">Horizon</span>
-            <div className="inline-flex h-9 items-center gap-0.5 rounded-[8px] border border-border-subtle bg-canvas p-0.5">
-              {(["3Y", "5Y", "MAX"] as DatePreset[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setWindowPreset(p)}
-                  className={`tap-press h-full rounded-[6px] px-2.5 text-[12px] font-medium tabular-nums cursor-pointer ${
-                    windowPreset === p
-                      ? "bg-elevated text-foreground"
-                      : "text-muted hover:text-foreground"
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              options={HORIZON_OPTIONS}
+              value={windowPreset === "1Y" ? "3Y" : windowPreset}
+              onChange={(p) => setWindowPreset(p)}
+              ariaLabel="Walk-forward horizon"
+              size="sm"
+            />
           </div>
 
           <div className="ml-auto">
@@ -207,7 +205,12 @@ export function WalkForwardView({
           <div className="skeleton h-[260px]" />
         </div>
       ) : result ? (
-        <div className="panel-enter space-y-4">
+        <div
+          key={`${result.symbol}-${result.strategy_id}-${result.folds_count}`}
+          className={`panel-enter space-y-4 transition-opacity duration-150 ${
+            loading ? "opacity-65" : "opacity-100"
+          }`}
+        >
           {/* Asymmetric OOS Summary Bento */}
           <section className="grid grid-cols-1 gap-3 lg:grid-cols-12">
             {/* Left Focal OOS Return + Fold Consistency Card */}
@@ -339,7 +342,8 @@ export function WalkForwardView({
                     stroke="#34D399"
                     strokeWidth={2}
                     fill="url(#wfoFill)"
-                    isAnimationActive={false}
+                    animationDuration={260}
+                    animationEasing="ease-out"
                   />
                   <Line
                     type="monotone"
@@ -349,7 +353,8 @@ export function WalkForwardView({
                     strokeWidth={1.6}
                     strokeDasharray="4 3"
                     dot={false}
-                    isAnimationActive={false}
+                    animationDuration={260}
+                    animationEasing="ease-out"
                   />
                 </ComposedChart>
               </ResponsiveContainer>

@@ -17,7 +17,19 @@ import { fetchRegimes } from "@/lib/api";
 import { computePresetStartDate, formatPrice, formatSignedPct } from "@/lib/format";
 import type { RegimeResult, UniverseAsset } from "@/lib/types";
 import { HatchedProgressBar } from "./MicroCharts";
+import { SegmentedControl } from "./SegmentedControl";
 import type { DatePreset } from "./StrategyControlBar";
+
+const STATE_OPTIONS = [
+  { id: "3", label: "3-State HMM" },
+  { id: "2", label: "2-State HMM" },
+] as const;
+
+const REGIME_HORIZON_OPTIONS = [
+  { id: "3Y", label: "3Y" },
+  { id: "5Y", label: "5Y" },
+  { id: "MAX", label: "MAX" },
+] as const;
 
 interface RegimeViewProps {
   selectedSymbol: string;
@@ -93,35 +105,20 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <div className="inline-flex h-9 items-center gap-0.5 rounded-[8px] border border-border-subtle bg-canvas p-0.5 text-[12px]">
-              {([3, 2] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setNStates(k)}
-                  className={`tap-press h-full rounded-[6px] px-2.5 font-medium cursor-pointer ${
-                    nStates === k ? "bg-elevated text-foreground" : "text-muted hover:text-foreground"
-                  }`}
-                >
-                  {k}-State HMM
-                </button>
-              ))}
-            </div>
-
-            <div className="inline-flex h-9 items-center gap-0.5 rounded-[8px] border border-border-subtle bg-canvas p-0.5 text-[12px]">
-              {(["3Y", "5Y", "MAX"] as DatePreset[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setWindowPreset(p)}
-                  className={`tap-press h-full rounded-[6px] px-2.5 font-medium tabular-nums cursor-pointer ${
-                    windowPreset === p ? "bg-elevated text-foreground" : "text-muted hover:text-foreground"
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              options={STATE_OPTIONS}
+              value={String(nStates) as "2" | "3"}
+              onChange={(v) => setNStates(Number(v) as 2 | 3)}
+              ariaLabel="Number of HMM states"
+              size="sm"
+            />
+            <SegmentedControl
+              options={REGIME_HORIZON_OPTIONS}
+              value={windowPreset === "1Y" ? "3Y" : windowPreset}
+              onChange={(p) => setWindowPreset(p)}
+              ariaLabel="Regime window"
+              size="sm"
+            />
           </div>
         </div>
 
@@ -188,7 +185,12 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
           </div>
         </div>
       ) : result ? (
-        <div className="panel-enter space-y-4">
+        <div
+          key={`${result.symbol}-${result.n_states}-${result.bars_count}`}
+          className={`panel-enter space-y-4 transition-opacity duration-150 ${
+            loading ? "opacity-65" : "opacity-100"
+          }`}
+        >
           {/* Price + High-Vol Stress Probability Dual Chart */}
           <section className="surface-panel p-6">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -238,7 +240,8 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
                     stroke="#38BDF8"
                     strokeWidth={1.9}
                     dot={false}
-                    isAnimationActive={false}
+                    animationDuration={260}
+                    animationEasing="ease-out"
                   />
                 </LineChart>
               </ResponsiveContainer>
@@ -288,7 +291,8 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
                       stroke="#FB7185"
                       strokeWidth={1.4}
                       fill="url(#stressFill)"
-                      isAnimationActive={false}
+                      animationDuration={260}
+                      animationEasing="ease-out"
                     />
                   </AreaChart>
                 </ResponsiveContainer>

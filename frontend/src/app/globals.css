@@ -71,7 +71,7 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   margin: 0;
@@ -179,21 +179,89 @@ body {
 }
 
 /* Calm-Product Motion Kit (strictly reduced-motion gated) */
+.collapse-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.collapse-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.collapse-grid > .collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .view-enter {
     animation: fade-rise var(--motion-base) var(--motion-ease) both;
   }
 
   .panel-enter {
-    animation: fade-rise 160ms var(--motion-ease) both;
+    animation: fade-rise-sm 165ms var(--motion-ease) both;
+  }
+
+  .value-swap {
+    animation: value-pop 185ms var(--motion-ease) both;
+  }
+
+  .icon-pop {
+    animation: icon-scale-in 165ms var(--motion-ease) both;
   }
 
   .drawer-enter {
-    animation: slide-in-left 185ms var(--motion-ease) both;
+    animation: slide-in-left 190ms var(--motion-ease) both;
   }
 
   .backdrop-enter {
     animation: fade-in 150ms ease both;
+  }
+
+  .collapse-grid {
+    transition:
+      grid-template-rows 190ms var(--motion-ease),
+      opacity 160ms var(--motion-ease);
+  }
+
+  .sidebar-rail {
+    transition: width 190ms var(--motion-ease);
+  }
+
+  .chevron-rot {
+    transition: transform 180ms var(--motion-ease);
+  }
+
+  .seg-pill[data-ready="true"] {
+    transition:
+      transform var(--motion-base) var(--motion-ease),
+      width var(--motion-base) var(--motion-ease);
+  }
+
+  .micro-bar {
+    transition:
+      height 220ms var(--motion-ease),
+      background-color 180ms var(--motion-ease),
+      opacity 180ms var(--motion-ease);
+  }
+
+  .micro-dot {
+    transition:
+      background-color 180ms var(--motion-ease),
+      opacity 180ms var(--motion-ease),
+      transform 180ms var(--motion-ease);
+  }
+
+  .hatch-seg {
+    transition:
+      width 260ms var(--motion-ease),
+      x 260ms var(--motion-ease);
+  }
+
+  .interactive-row {
+    transition:
+      background-color var(--motion-fast) var(--motion-ease),
+      color var(--motion-fast) var(--motion-ease);
   }
 
   .btn-primary,
@@ -204,13 +272,14 @@ body {
       background-color var(--motion-fast) var(--motion-ease),
       border-color var(--motion-fast) var(--motion-ease),
       color var(--motion-fast) var(--motion-ease),
+      box-shadow var(--motion-fast) var(--motion-ease),
       opacity var(--motion-fast) var(--motion-ease);
   }
 
   .btn-primary:active:not(:disabled),
   .btn-secondary:active:not(:disabled),
   .tap-press:active:not(:disabled) {
-    transform: scale(0.98);
+    transform: scale(0.975);
   }
 
   .skeleton {
@@ -231,11 +300,44 @@ body {
 @keyframes fade-rise {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes fade-rise-sm {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes value-pop {
+  from {
+    opacity: 0.45;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes icon-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 

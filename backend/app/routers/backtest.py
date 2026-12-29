@@ -6,11 +6,12 @@ from dataclasses import asdict
 from typing import Any
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from app.quant.engine import BacktestConfig, run_backtest
 from app.quant.strategies import STRATEGY_CATALOG
 from app.schemas import BacktestRequest
+from app.security import enforce_rate_limit
 from pipeline.db import get_connection, resolve_db_path
 
 router = APIRouter(prefix="/api", tags=["backtest"])
@@ -22,7 +23,8 @@ def list_strategies() -> list[dict[str, Any]]:
 
 
 @router.post("/backtest")
-def execute_backtest(request: BacktestRequest) -> dict[str, Any]:
+def execute_backtest(request: BacktestRequest, http_request: Request) -> dict[str, Any]:
+    enforce_rate_limit(http_request, "backtest", limit=60, window_sec=60)
     db_path = resolve_db_path()
     if not db_path.exists():
         raise HTTPException(

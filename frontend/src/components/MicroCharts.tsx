@@ -13,7 +13,7 @@ interface DottedHeroBarChartProps {
   rows?: number;
 }
 
-export function DottedHeroBarChart({
+export const DottedHeroBarChart = React.memo(function DottedHeroBarChart({
   values,
   labels = [],
   highlightIndex,
@@ -51,7 +51,7 @@ export function DottedHeroBarChart({
               return (
                 <span
                   key={rIdx}
-                  className="block h-[5px] w-[5px] rounded-full"
+                  className="micro-dot block h-[5px] w-[5px] rounded-full"
                   style={{
                     backgroundColor: active
                       ? `rgba(255, 255, 255, ${opacity.toFixed(2)})`
@@ -65,7 +65,7 @@ export function DottedHeroBarChart({
       })}
     </div>
   );
-}
+});
 
 /**
  * Orbelo-inspired thin vertical micro-tick sparkline tuned for Precision Dark surfaces.
@@ -77,7 +77,7 @@ interface MicroTickSparklineProps {
   height?: number;
 }
 
-export function MicroTickSparkline({
+export const MicroTickSparkline = React.memo(function MicroTickSparkline({
   values,
   accentColor = "#38BDF8",
   mutedColor = "rgba(180, 188, 203, 0.28)",
@@ -102,7 +102,7 @@ export function MicroTickSparkline({
         return (
           <span
             key={i}
-            className="block w-[3px] shrink-0 rounded-full"
+            className="micro-bar block w-[3px] shrink-0 rounded-full"
             style={{
               height: h,
               backgroundColor: isRecent ? accentColor : mutedColor,
@@ -113,7 +113,7 @@ export function MicroTickSparkline({
       })}
     </div>
   );
-}
+});
 
 /**
  * FinTrack-inspired dot-matrix spotlight sparkline for dark drawdown / volatility profiles.
@@ -125,7 +125,7 @@ interface DotMatrixSparklineProps {
   rows?: number;
 }
 
-export function DotMatrixSparkline({
+export const DotMatrixSparkline = React.memo(function DotMatrixSparkline({
   values,
   spotlightColor = "#FB7185",
   mutedColor = "rgba(148, 163, 184, 0.22)",
@@ -148,7 +148,7 @@ export function DotMatrixSparkline({
               return (
                 <span
                   key={rIdx}
-                  className="block h-[4px] w-[4px] rounded-full"
+                  className="micro-dot block h-[4px] w-[4px] rounded-full"
                   style={{
                     backgroundColor: active
                       ? isHot
@@ -164,7 +164,7 @@ export function DotMatrixSparkline({
       })}
     </div>
   );
-}
+});
 
 /**
  * Orbelo-inspired segmented capsule bar with SVG diagonal hatch pattern for Dark mode
@@ -179,7 +179,7 @@ interface HatchedProgressBarProps {
   height?: number;
 }
 
-export function HatchedProgressBar({ segments, height = 7 }: HatchedProgressBarProps) {
+export const HatchedProgressBar = React.memo(function HatchedProgressBar({ segments, height = 7 }: HatchedProgressBarProps) {
   const rawId = useId().replace(/:/g, "");
   const mutedPat = `dk-hatch-muted-${rawId}`;
   const lossPat = `dk-hatch-loss-${rawId}`;
@@ -256,6 +256,7 @@ export function HatchedProgressBar({ segments, height = 7 }: HatchedProgressBarP
         return (
           <rect
             key={i}
+            className="hatch-seg"
             x={x}
             y={0}
             width={Math.max(6, Math.min(segW, width - x))}
@@ -269,4 +270,4 @@ export function HatchedProgressBar({ segments, height = 7 }: HatchedProgressBarP
       })}
     </svg>
   );
-}
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import React from "react";
 import {
   Area,
   AreaChart,
@@ -75,7 +76,7 @@ function EquityTooltip({ active, payload, label, currency }: CustomTooltipProps)
   );
 }
 
-export function PerformanceCharts({ result, loading }: PerformanceChartsProps) {
+export const PerformanceCharts = React.memo(function PerformanceCharts({ result, loading }: PerformanceChartsProps) {
   if (loading && !result) {
     return (
       <section className="surface-panel p-6" aria-busy="true">
@@ -98,7 +99,9 @@ export function PerformanceCharts({ result, loading }: PerformanceChartsProps) {
   return (
     <section
       aria-label="Equity curve and underwater drawdown charts"
-      className="surface-panel p-6"
+      className={`surface-panel p-6 transition-opacity duration-150 ${
+        loading ? "opacity-65" : "opacity-100"
+      }`}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -170,7 +173,8 @@ export function PerformanceCharts({ result, loading }: PerformanceChartsProps) {
               stroke="#38BDF8"
               strokeWidth={2}
               fill="url(#strategyFill)"
-              isAnimationActive={false}
+              animationDuration={260}
+              animationEasing="ease-out"
             />
             <Line
               type="monotone"
@@ -179,7 +183,8 @@ export function PerformanceCharts({ result, loading }: PerformanceChartsProps) {
               strokeWidth={1.6}
               strokeDasharray="4 3"
               dot={false}
-              isAnimationActive={false}
+              animationDuration={260}
+              animationEasing="ease-out"
             />
           </ComposedChart>
         </ResponsiveContainer>
@@ -224,7 +229,8 @@ export function PerformanceCharts({ result, loading }: PerformanceChartsProps) {
                 stroke="#FB7185"
                 strokeWidth={1.4}
                 fill="url(#ddFill)"
-                isAnimationActive={false}
+                animationDuration={260}
+                animationEasing="ease-out"
               />
             </AreaChart>
           </ResponsiveContainer>
@@ -232,4 +238,4 @@ export function PerformanceCharts({ result, loading }: PerformanceChartsProps) {
       </div>
     </section>
   );
-}
+});

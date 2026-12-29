@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
-from app.schemas import IngestRequest, PriceBar, UniverseAsset
+from app.schemas import ISO_DATE_PATTERN, SYMBOL_PATTERN, IngestRequest, PriceBar, UniverseAsset
+from app.security import enforce_rate_limit
 from pipeline.db import REPO_ROOT, get_connection, init_db, resolve_db_path
 from pipeline.ingest import ingest_symbols
 
 logger = logging.getLogger("finpulse.api.market")
 router = APIRouter(prefix="/api", tags=["market"])
+_SYMBOL_RE = re.compile(SYMBOL_PATTERN)
+_ingest_lock = threading.Lock()
 
 
 @router.get("/health")
@@ -123,9 +128,11 @@ def get_universe() -> list[UniverseAsset]:
 @router.get("/prices/{symbol}", response_model=list[PriceBar])
 def get_prices(
     symbol: str,
-    start_date: str | None = Query(default=None),
-    end_date: str | None = Query(default=None),
+    start_date: str | None = Query(default=None, pattern=ISO_DATE_PATTERN),
+    end_date: str | None = Query(default=None, pattern=ISO_DATE_PATTERN),
 ) -> list[PriceBar]:
+    if not _SYMBOL_RE.match(symbol):
+        raise HTTPException(status_code=422, detail="Invalid ticker symbol format.")
     db_path = resolve_db_path()
     if not db_path.exists():
         raise HTTPException(status_code=404, detail="Market lakehouse not initialized. Run ingestion first.")
@@ -286,24 +293,34 @@ def _refresh_dbt_marts(db_path: Path) -> tuple[bool, str | None]:
         )
     except Exception as exc:
         logger.warning("dbt refresh error: %s", exc)
-        return False, str(exc)
+        return False, "dbt refresh failed due to an internal error."
 
     if proc.returncode != 0:
         tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-1:]
         msg = tail[0] if tail else f"dbt exited with code {proc.returncode}"
         logger.warning("dbt refresh failed: %s", msg)
-        return False, msg
+        return False, "dbt mart refresh exited with a non-zero status."
 
     return True, None
 
 
 @router.post("/ingest")
-def trigger_ingest(payload: IngestRequest) -> dict[str, Any]:
-    summary = ingest_symbols(payload.symbols, period=payload.period)
-    dbt_refreshed = False
-    dbt_note: str | None = None
-    if payload.refresh_dbt and summary.tickers_succeeded > 0:
-        dbt_refreshed, dbt_note = _refresh_dbt_marts(resolve_db_path())
+def trigger_ingest(payload: IngestRequest, request: Request) -> dict[str, Any]:
+    enforce_rate_limit(request, "ingest", limit=3, window_sec=300)
+    if not _ingest_lock.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="A market data ingestion is already in progress. Please retry shortly.",
+            headers={"Retry-After": "15"},
+        )
+    try:
+        summary = ingest_symbols(payload.symbols, period=payload.period)
+        dbt_refreshed = False
+        dbt_note: str | None = None
+        if payload.refresh_dbt and summary.tickers_succeeded > 0:
+            dbt_refreshed, dbt_note = _refresh_dbt_marts(resolve_db_path())
+    finally:
+        _ingest_lock.release()
 
     return {
         "run_id": summary.run_id,

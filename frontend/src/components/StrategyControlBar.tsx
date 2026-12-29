@@ -2,8 +2,16 @@
 
 import { Loader2, Play } from "lucide-react";
 import type { StrategyDefinition } from "@/lib/types";
+import { SegmentedControl } from "./SegmentedControl";
 
 export type DatePreset = "1Y" | "3Y" | "5Y" | "MAX";
+
+const PRESET_OPTIONS = [
+  { id: "1Y", label: "1Y" },
+  { id: "3Y", label: "3Y" },
+  { id: "5Y", label: "5Y" },
+  { id: "MAX", label: "MAX" },
+] as const;
 
 interface StrategyControlBarProps {
   strategies: StrategyDefinition[];
@@ -78,56 +86,46 @@ export function StrategyControlBar({
         {/* Date Window Preset */}
         <div>
           <span className="mb-1.5 block text-[11.5px] font-medium text-muted">Window</span>
-          <div className="inline-flex h-9 items-center gap-0.5 rounded-[8px] border border-border-subtle bg-canvas p-0.5">
-            {PRESETS.map((preset) => {
-              const active = datePreset === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => onDatePresetChange(preset)}
-                  className={`tap-press h-full rounded-[6px] px-2.5 text-[12px] font-medium tabular-nums cursor-pointer ${
-                    active
-                      ? "bg-elevated text-foreground"
-                      : "text-muted hover:text-foreground"
-                  }`}
-                >
-                  {preset}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            options={PRESET_OPTIONS}
+            value={datePreset}
+            onChange={onDatePresetChange}
+            ariaLabel="Backtest window"
+            size="sm"
+          />
         </div>
 
         {/* Dynamic Strategy Parameters (reserve 2 slots during bootstrap to prevent CLS) */}
         {activeStrategy ? (
-          activeStrategy.parameters.map((spec) => {
-            const val = params[spec.key] ?? spec.default;
-            return (
-              <div key={spec.key} className="w-[88px]">
-                <label
-                  htmlFor={`param-${spec.key}`}
-                  className="mb-1.5 block truncate text-[11.5px] font-medium text-muted"
-                >
-                  {spec.label}
-                </label>
-                <input
-                  id={`param-${spec.key}`}
-                  type="number"
-                  min={spec.min}
-                  max={spec.max}
-                  step={spec.step}
-                  value={Number.isNaN(val) ? "" : val}
-                  onChange={(e) => {
-                    const parsed =
-                      spec.type === "int" ? parseInt(e.target.value, 10) : parseFloat(e.target.value);
-                    if (!Number.isNaN(parsed)) onParamChange(spec.key, parsed);
-                  }}
-                  className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums focus:border-border-strong focus:outline-none"
-                />
-              </div>
-            );
-          })
+          <div key={selectedStrategyId} className="panel-enter flex items-end gap-2.5">
+            {activeStrategy.parameters.map((spec) => {
+              const val = params[spec.key] ?? spec.default;
+              return (
+                <div key={spec.key} className="w-[88px]">
+                  <label
+                    htmlFor={`param-${spec.key}`}
+                    className="mb-1.5 block truncate text-[11.5px] font-medium text-muted"
+                  >
+                    {spec.label}
+                  </label>
+                  <input
+                    id={`param-${spec.key}`}
+                    type="number"
+                    min={spec.min}
+                    max={spec.max}
+                    step={spec.step}
+                    value={Number.isNaN(val) ? "" : val}
+                    onChange={(e) => {
+                      const parsed =
+                        spec.type === "int" ? parseInt(e.target.value, 10) : parseFloat(e.target.value);
+                      if (!Number.isNaN(parsed)) onParamChange(spec.key, parsed);
+                    }}
+                    className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums focus:border-border-strong focus:outline-none"
+                  />
+                </div>
+              );
+            })}
+          </div>
         ) : (
           <>
             <div className="w-[88px]">
@@ -224,7 +222,7 @@ export function StrategyControlBar({
 
       <div className="mt-3 min-h-[29px] border-t border-border-subtle pt-3 text-[12px] text-muted">
         {activeStrategy ? (
-          <p>
+          <p key={activeStrategy.id} className="value-swap">
             {activeStrategy.summary} Signals evaluate at bar{" "}
             <span className="font-mono text-secondary">t</span> close and fill strictly at bar{" "}
             <span className="font-mono text-secondary">t+1</span> open.

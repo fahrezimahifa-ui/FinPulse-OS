@@ -1,9 +1,10 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import { formatPrice, formatSignedPct } from "@/lib/format";
 import type { UniverseAsset } from "@/lib/types";
+import { SegmentedControl } from "./SegmentedControl";
 
 interface WatchlistRailProps {
   assets: UniverseAsset[];
@@ -19,17 +20,18 @@ const GROUP_FILTERS = [
   { id: "Crypto & Macro", label: "Macro" },
 ] as const;
 
-export function WatchlistRail({
+export const WatchlistRail = React.memo(function WatchlistRail({
   assets,
   selectedSymbol,
   onSelect,
   loading,
 }: WatchlistRailProps) {
   const [query, setQuery] = useState("");
-  const [groupFilter, setGroupFilter] = useState<string>("ALL");
+  const deferredQuery = useDeferredValue(query);
+  const [groupFilter, setGroupFilter] = useState<(typeof GROUP_FILTERS)[number]["id"]>("ALL");
 
   const grouped = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const filtered = assets.filter((a) => {
       if (groupFilter !== "ALL" && a.asset_class !== groupFilter) return false;
       if (!q) return true;
@@ -47,7 +49,7 @@ export function WatchlistRail({
       buckets.set(item.asset_class, list);
     }
     return Array.from(buckets.entries());
-  }, [assets, query, groupFilter]);
+  }, [assets, deferredQuery, groupFilter]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -84,31 +86,14 @@ export function WatchlistRail({
           ) : null}
         </div>
 
-        <div
-          className="grid grid-cols-4 gap-0.5 rounded-[8px] bg-canvas p-0.5"
-          role="tablist"
-          aria-label="Asset class filter"
-        >
-          {GROUP_FILTERS.map((f) => {
-            const active = groupFilter === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setGroupFilter(f.id)}
-                className={`tap-press h-7 rounded-[6px] text-[11px] font-medium cursor-pointer ${
-                  active
-                    ? "bg-elevated text-foreground"
-                    : "text-muted hover:text-secondary"
-                }`}
-              >
-                {f.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          options={GROUP_FILTERS}
+          value={groupFilter}
+          onChange={setGroupFilter}
+          ariaLabel="Asset class filter"
+          size="xs"
+          fullWidth
+        />
       </div>
 
       {/* Scrollable Instrument Rows */}
@@ -134,7 +119,7 @@ export function WatchlistRail({
             </button>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div key={groupFilter} className="panel-enter space-y-3">
             {grouped.map(([groupName, items]) => (
               <div key={groupName}>
                 <div className="flex items-center justify-between px-2 py-1">
@@ -193,4 +178,4 @@ export function WatchlistRail({
       </div>
     </div>
   );
-}
+});
