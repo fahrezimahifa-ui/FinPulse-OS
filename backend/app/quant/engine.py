@@ -11,9 +11,11 @@ Execution guarantee:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from app.quant.metrics import (
@@ -33,6 +35,101 @@ class BacktestConfig:
     fee_bps: float = 10.0
     slippage_bps: float = 5.0
     annualization_days: int = 252
+    risk_free_rate: float = 0.0
+
+
+def evaluate_backtest_fast(df: pd.DataFrame, config: BacktestConfig) -> tuple[float, float, int]:
+    """Lean bar-by-bar backtest scorer for fast WFO in-sample grid search.
+
+    Executes the exact same `t close -> t+1 open` causal fill rules as `run_backtest()`
+    without constructing equity curve dicts, trade logs, or monthly return tables.
+    Returns `(sharpe_ratio, total_return_pct, closed_trades_count)`.
+    """
+    if df.empty or len(df) < 10:
+        raise ValueError("At least 10 daily bars are required to run a backtest.")
+
+    bars = df.sort_values("trade_date").reset_index(drop=True)
+    target_weights, _, _ = generate_signals(bars, config.strategy_id, config.params)
+
+    fee_rate = config.fee_bps / 10_000.0
+    slip_rate = config.slippage_bps / 10_000.0
+    daily_rf = config.risk_free_rate / config.annualization_days
+
+    opens = bars["open"].to_numpy(dtype=np.float64)
+    closes = bars["close"].to_numpy(dtype=np.float64)
+    targets = target_weights.to_numpy(dtype=np.float64)
+
+    n = len(bars)
+    cash = float(config.initial_capital)
+    shares = 0.0
+    pending_target: float | None = None
+    equity = np.empty(n, dtype=np.float64)
+    closed_trades = 0
+
+    for i in range(n):
+        if i > 0 and cash > 0.0 and daily_rf > 0.0:
+            cash *= 1.0 + daily_rf
+
+        open_px = opens[i]
+        close_px = closes[i]
+
+        if pending_target is not None:
+            if pending_target > 0.0 and shares == 0.0:
+                fill_px = open_px * (1.0 + slip_rate)
+                investable = cash / (1.0 + fee_rate)
+                shares = investable / fill_px
+                cash = 0.0
+            elif pending_target == 0.0 and shares > 0.0:
+                fill_px = open_px * (1.0 - slip_rate)
+                gross = shares * fill_px
+                cash += gross * (1.0 - fee_rate)
+                shares = 0.0
+                closed_trades += 1
+            pending_target = None
+
+        equity[i] = cash + shares * close_px
+
+        desired = targets[i]
+        current = 1.0 if shares > 0.0 else 0.0
+        if desired != current:
+            pending_target = desired
+
+    rets = np.diff(equity) / equity[:-1]
+    sd = float(np.std(rets, ddof=1)) if len(rets) > 1 else 0.0
+    sharpe = (float(np.mean(rets - daily_rf)) / sd * math.sqrt(config.annualization_days)) if sd > 1e-12 else 0.0
+    total_ret_pct = ((equity[-1] / equity[0]) - 1.0) * 100.0
+    return sharpe, float(total_ret_pct), closed_trades
+
+
+def downsample_equity_curve(
+    equity_curve: list[dict[str, Any]],
+    trades: list[dict[str, Any]],
+    max_points: int = 850,
+) -> list[dict[str, Any]]:
+    """Reduce large equity curves while preserving start, end, trough, and every trade date."""
+    n = len(equity_curve)
+    if n <= max_points:
+        return equity_curve
+
+    keep_dates: set[str] = {equity_curve[0]["date"], equity_curve[-1]["date"]}
+    for t in trades:
+        keep_dates.add(t["entry_date"])
+        keep_dates.add(t["exit_date"])
+
+    # Always preserve max drawdown point and peak equity point
+    min_dd_idx = min(range(n), key=lambda i: equity_curve[i]["strategy_drawdown_pct"])
+    max_eq_idx = max(range(n), key=lambda i: equity_curve[i]["strategy_equity"])
+    keep_indices: set[int] = {0, n - 1, min_dd_idx, max_eq_idx}
+
+    for i, pt in enumerate(equity_curve):
+        if pt["date"] in keep_dates:
+            keep_indices.add(i)
+
+    step = max(1, n // max(1, max_points - len(keep_indices)))
+    for i in range(0, n, step):
+        keep_indices.add(i)
+
+    return [equity_curve[i] for i in sorted(keep_indices)]
 
 
 def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> dict[str, Any]:
@@ -53,6 +150,7 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> dict[str, Any]:
 
     fee_rate = config.fee_bps / 10_000.0
     slip_rate = config.slippage_bps / 10_000.0
+    daily_rf = config.risk_free_rate / config.annualization_days
 
     dates = pd.to_datetime(bars["trade_date"])
     opens = bars["open"].to_numpy(dtype=float)
@@ -64,6 +162,7 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> dict[str, Any]:
     cash = float(config.initial_capital)
     shares = 0.0
     total_fees_paid = 0.0
+    traded_notional = 0.0
 
     # Pending order decided at close of bar t-1, executed at open of bar t
     pending_target: float | None = None
@@ -75,6 +174,9 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> dict[str, Any]:
     open_trade: dict[str, Any] | None = None
 
     for i in range(n):
+        if i > 0 and cash > 0.0 and daily_rf > 0.0:
+            cash *= 1.0 + daily_rf
+
         trade_date_str = dates.iloc[i].strftime("%Y-%m-%d")
         open_px = opens[i]
         close_px = closes[i]
@@ -91,6 +193,7 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> dict[str, Any]:
                 cash = max(0.0, cash)
                 shares = bought_shares
                 total_fees_paid += fee
+                traded_notional += bought_shares * fill_px
 
                 open_trade = {
                     "trade_id": len(trades) + 1,
@@ -109,6 +212,7 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> dict[str, Any]:
                 net_proceeds = gross_proceeds - fee
                 cash += net_proceeds
                 total_fees_paid += fee
+                traded_notional += gross_proceeds
 
                 if open_trade is not None:
                     net_pnl = net_proceeds - open_trade["entry_cost"]
@@ -191,6 +295,8 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> dict[str, Any]:
         trades=trades,
         total_fees_paid=total_fees_paid,
         annualization_days=config.annualization_days,
+        risk_free_rate=config.risk_free_rate,
+        traded_notional=traded_notional,
     )
 
     equity_curve = [
@@ -215,6 +321,7 @@ def run_backtest(df: pd.DataFrame, config: BacktestConfig) -> dict[str, Any]:
         "initial_capital": config.initial_capital,
         "fee_bps": config.fee_bps,
         "slippage_bps": config.slippage_bps,
+        "risk_free_rate_pct": round(config.risk_free_rate * 100.0, 2),
         "start_date": dates.iloc[0].strftime("%Y-%m-%d"),
         "end_date": dates.iloc[-1].strftime("%Y-%m-%d"),
         "bars_count": n,

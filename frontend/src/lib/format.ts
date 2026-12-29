@@ -1,5 +1,21 @@
-export function formatPrice(value: number | null | undefined, currency = "USD"): string {
+export function isIndexSymbol(symbol?: string | null): boolean {
+  return Boolean(symbol && symbol.startsWith("^"));
+}
+
+export function formatPrice(
+  value: number | null | undefined,
+  currency = "USD",
+  symbol?: string | null
+): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  if (isIndexSymbol(symbol)) {
+    const abs = Math.abs(value);
+    const digits = abs >= 1000 ? 0 : 2;
+    return `${value.toLocaleString("en-US", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    })} pts`;
+  }
   if (currency === "IDR") {
     return `Rp ${Math.round(value).toLocaleString("en-US")}`;
   }
@@ -37,7 +53,10 @@ export function formatRatio(value: number | null | undefined): string {
   return value.toFixed(2);
 }
 
-export function computePresetStartDate(latestDate: string | null, preset: "1Y" | "3Y" | "5Y" | "MAX"): string | null {
+export function computePresetStartDate(
+  latestDate: string | null,
+  preset: "1Y" | "3Y" | "5Y" | "MAX"
+): string | null {
   if (preset === "MAX" || !latestDate) return null;
   const end = new Date(`${latestDate}T00:00:00Z`);
   if (Number.isNaN(end.getTime())) return null;

@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowUpDown, Database, Download, TrendingDown, TrendingUp } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { fetchDbtMarts } from "@/lib/api";
+import { AlertCircle, ArrowUpDown, Database, Download, TrendingDown, TrendingUp } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchDbtMarts, isAbortError } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { formatPrice, formatSignedPct } from "@/lib/format";
 import type { DbtMartsResponse } from "@/lib/types";
@@ -18,23 +18,31 @@ type SortCol = "symbol" | "mom_3m_pct" | "mom_1y_pct" | "vol_63d_pct" | "sharpe_
 export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewProps) {
   const [data, setData] = useState<DbtMartsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [sortCol, setSortCol] = useState<SortCol>("sharpe_1y");
   const [sortDesc, setSortDesc] = useState(true);
 
-  useEffect(() => {
-    let active = true;
+  const loadMarts = useCallback((signal?: AbortSignal) => {
     setLoading(true);
-    fetchDbtMarts()
+    setError(null);
+    fetchDbtMarts(signal)
       .then((res) => {
-        if (active) setData(res);
+        setData(res);
+      })
+      .catch((err) => {
+        if (isAbortError(err)) return;
+        setError(err instanceof Error ? err.message : "Failed to load dbt Gold marts.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!signal?.aborted) setLoading(false);
       });
-    return () => {
-      active = false;
-    };
-  }, [refreshKey]);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadMarts(controller.signal);
+    return () => controller.abort();
+  }, [loadMarts, refreshKey]);
 
   const sortedRows = useMemo(() => {
     if (!data) return [];
@@ -58,7 +66,7 @@ export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewPro
     }
   }
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="space-y-4" aria-busy="true">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -67,6 +75,23 @@ export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewPro
           <div className="skeleton h-[156px]" />
         </div>
         <div className="skeleton h-[460px]" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="surface-panel flex flex-wrap items-center justify-between gap-3 p-6" role="alert">
+        <div className="flex items-start gap-2.5">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-loss" />
+          <div>
+            <h2 className="text-[14px] font-medium text-foreground">Unable to load dbt Gold marts</h2>
+            <p className="mt-0.5 text-[12.5px] text-secondary">{error}</p>
+          </div>
+        </div>
+        <button type="button" onClick={() => loadMarts()} className="btn-secondary px-3 py-1.5 text-[12px] font-medium">
+          Retry
+        </button>
       </div>
     );
   }
@@ -101,8 +126,7 @@ export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewPro
 
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           {data.asset_class_summary.map((grp) => {
-            const breadth =
-              grp.asset_count > 0 ? grp.assets_above_200d / grp.asset_count : 0;
+            const breadth = grp.asset_count > 0 ? grp.assets_above_200d / grp.asset_count : 0;
             return (
               <div key={grp.asset_class} className="surface-panel flex flex-col justify-between p-5">
                 <div className="flex items-center justify-between gap-2">
@@ -115,7 +139,11 @@ export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewPro
                 <div className="mt-3 grid grid-cols-3 gap-3 tabular-nums">
                   <div className="min-w-0">
                     <div className="text-[11px] text-muted">Avg 1Y</div>
-                    <div className={`mt-0.5 text-[18px] font-normal xl:text-[20px] ${(grp.avg_mom_1y_pct ?? 0) >= 0 ? "text-gain" : "text-loss"}`}>
+                    <div
+                      className={`mt-0.5 text-[18px] font-normal xl:text-[20px] ${
+                        (grp.avg_mom_1y_pct ?? 0) >= 0 ? "text-gain" : "text-loss"
+                      }`}
+                    >
                       {formatSignedPct(grp.avg_mom_1y_pct, 1)}
                     </div>
                   </div>
@@ -148,7 +176,7 @@ export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewPro
         </div>
       </section>
 
-      {/* Full 25-Asset Gold Factor Scorecard */}
+      {/* Full Gold Factor Scorecard */}
       <section className="surface-panel overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-6 py-4">
           <div>
@@ -156,7 +184,7 @@ export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewPro
               Gold factor &amp; risk scorecard
             </h2>
             <p className="mt-0.5 text-[12px] text-muted">
-              {sortedRows.length} instruments (select any row to launch a backtest)
+              {sortedRows.length} instruments (select or press Enter on any row to launch a backtest)
             </p>
           </div>
           <button
@@ -220,97 +248,142 @@ export function DbtMartsView({ onJumpToSymbol, refreshKey = 0 }: DbtMartsViewPro
             <thead>
               <tr className="border-b border-border-subtle bg-canvas/35 text-[11.5px] font-medium text-muted">
                 <th className="px-6 py-3">
-                  <button type="button" onClick={() => toggleSort("symbol")} className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("symbol")}
+                    className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
+                  >
                     Symbol <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
                 <th className="px-3 py-3">Asset class</th>
                 <th className="px-3 py-3 text-right">Close</th>
                 <th className="px-3 py-3 text-right">
-                  <button type="button" onClick={() => toggleSort("mom_3m_pct")} className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("mom_3m_pct")}
+                    className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
+                  >
                     3M Mom <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
                 <th className="px-3 py-3 text-right">
-                  <button type="button" onClick={() => toggleSort("mom_1y_pct")} className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("mom_1y_pct")}
+                    className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
+                  >
                     1Y Mom <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
                 <th className="px-3 py-3 text-right">
-                  <button type="button" onClick={() => toggleSort("vol_63d_pct")} className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("vol_63d_pct")}
+                    className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
+                  >
                     63D Vol <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
                 <th className="px-3 py-3 text-right">
-                  <button type="button" onClick={() => toggleSort("sharpe_1y")} className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("sharpe_1y")}
+                    className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
+                  >
                     1Y Sharpe <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
                 <th className="px-3 py-3 text-right">VaR 95%</th>
                 <th className="px-3 py-3 text-right">
-                  <button type="button" onClick={() => toggleSort("hist_cvar_95_pct")} className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("hist_cvar_95_pct")}
+                    className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
+                  >
                     CVaR 95% <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
-                <th className="px-6 py-3">200D Trend</th>
+                <th className="px-6 py-3">200D trend</th>
               </tr>
             </thead>
             <tbody key={`${sortCol}-${sortDesc}`} className="panel-enter divide-y divide-border-subtle tabular-nums">
-              {sortedRows.map((r) => (
-                <tr
-                  key={r.symbol}
-                  onClick={() => onJumpToSymbol(r.symbol)}
-                  className="interactive-row cursor-pointer hover:bg-white/[0.03]"
-                >
-                  <td className="px-6 py-2.5 font-mono font-medium text-accent">{r.symbol}</td>
-                  <td className="px-3 py-2.5 text-[12px] text-secondary">{r.asset_class}</td>
-                  <td className="px-3 py-2.5 text-right text-foreground">
-                    {formatPrice(r.latest_close, r.currency)}
-                  </td>
-                  <td className={`px-3 py-2.5 text-right ${(r.mom_3m_pct ?? 0) >= 0 ? "text-gain" : "text-loss"}`}>
-                    {formatSignedPct(r.mom_3m_pct, 1)}
-                  </td>
-                  <td className={`px-3 py-2.5 text-right font-medium ${(r.mom_1y_pct ?? 0) >= 0 ? "text-gain" : "text-loss"}`}>
-                    {formatSignedPct(r.mom_1y_pct, 1)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-secondary">
-                    {r.vol_63d_pct?.toFixed(1) ?? "—"}%
-                  </td>
-                  <td
-                    className={`px-3 py-2.5 text-right font-medium ${
-                      (r.sharpe_1y ?? 0) >= 1
-                        ? "text-gain"
-                        : (r.sharpe_1y ?? 0) < 0
-                        ? "text-loss"
-                        : "text-foreground"
-                    }`}
+              {sortedRows.map((row) => {
+                const above200 = row.trend_regime === "Above 200D SMA";
+                return (
+                  <tr
+                    key={row.symbol}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`Open ${row.symbol} in Backtest`}
+                    onClick={() => onJumpToSymbol(row.symbol)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onJumpToSymbol(row.symbol);
+                      }
+                    }}
+                    className="interactive-row cursor-pointer hover:bg-white/[0.03] focus-visible:bg-white/[0.05] focus-visible:outline-none"
                   >
-                    {r.sharpe_1y?.toFixed(2) ?? "—"}
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-warn">
-                    {r.hist_var_95_pct?.toFixed(2) ?? "—"}%
-                  </td>
-                  <td className="px-3 py-2.5 text-right text-loss">
-                    {r.hist_cvar_95_pct?.toFixed(2) ?? "—"}%
-                  </td>
-                  <td className="px-6 py-2.5">
-                    <span
-                      className={`status-tag ${
-                        r.trend_regime === "Above 200D SMA"
-                          ? "bg-gain/14 text-gain"
-                          : "bg-loss/14 text-loss"
+                    <td className="px-6 py-2.5">
+                      <div className="font-mono font-medium text-accent">{row.symbol}</div>
+                      <div className="max-w-[180px] truncate text-[11px] text-muted">{row.asset_name}</div>
+                    </td>
+                    <td className="px-3 py-2.5 text-[12px] text-secondary">{row.asset_class}</td>
+                    <td className="px-3 py-2.5 text-right text-foreground">
+                      {formatPrice(row.latest_close, row.currency, row.symbol)}
+                    </td>
+                    <td
+                      className={`px-3 py-2.5 text-right ${
+                        (row.mom_3m_pct ?? 0) >= 0 ? "text-gain" : "text-loss"
                       }`}
                     >
-                      {r.trend_regime === "Above 200D SMA" ? (
-                        <TrendingUp className="h-3 w-3 shrink-0" strokeWidth={1.8} />
-                      ) : (
-                        <TrendingDown className="h-3 w-3 shrink-0" strokeWidth={1.8} />
-                      )}
-                      {r.trend_regime === "Above 200D SMA" ? "Bullish" : "Bearish"}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+                      {formatSignedPct(row.mom_3m_pct, 1)}
+                    </td>
+                    <td
+                      className={`px-3 py-2.5 text-right font-medium ${
+                        (row.mom_1y_pct ?? 0) >= 0 ? "text-gain" : "text-loss"
+                      }`}
+                    >
+                      {formatSignedPct(row.mom_1y_pct, 1)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-secondary">
+                      {row.vol_63d_pct?.toFixed(1) ?? "—"}%
+                    </td>
+                    <td
+                      className={`px-3 py-2.5 text-right font-medium ${
+                        (row.sharpe_1y ?? 0) >= 1.0
+                          ? "text-gain"
+                          : (row.sharpe_1y ?? 0) < 0
+                          ? "text-loss"
+                          : "text-foreground"
+                      }`}
+                    >
+                      {row.sharpe_1y !== null ? row.sharpe_1y.toFixed(2) : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right text-warn">
+                      {row.hist_var_95_pct !== null ? `${row.hist_var_95_pct.toFixed(2)}%` : "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-medium text-loss">
+                      {row.hist_cvar_95_pct !== null ? `${row.hist_cvar_95_pct.toFixed(2)}%` : "—"}
+                    </td>
+                    <td className="px-6 py-2.5">
+                      <span
+                        className={`status-tag ${
+                          above200 ? "bg-gain/14 text-gain" : "bg-loss/14 text-loss"
+                        }`}
+                      >
+                        {above200 ? (
+                          <TrendingUp className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                        ) : (
+                          <TrendingDown className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                        )}
+                        {above200 ? "Above 200D" : "Below 200D"}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

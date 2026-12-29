@@ -12,7 +12,7 @@ trailing_1y AS (
         QUANTILE_CONT(daily_return, 0.05) AS var_95_daily,
         QUANTILE_CONT(daily_return, 0.01) AS var_99_daily
     FROM ranked
-    WHERE rn_desc <= 252 AND daily_return IS NOT NULL
+    WHERE rn_desc <= annualization_days AND daily_return IS NOT NULL
     GROUP BY symbol
 ),
 cvar_1y AS (
@@ -22,7 +22,7 @@ cvar_1y AS (
         AVG(CASE WHEN r.daily_return <= t.var_99_daily THEN r.daily_return END) AS cvar_99_daily
     FROM ranked r
     INNER JOIN trailing_1y t ON r.symbol = t.symbol
-    WHERE r.rn_desc <= 252 AND r.daily_return IS NOT NULL
+    WHERE r.rn_desc <= r.annualization_days AND r.daily_return IS NOT NULL
     GROUP BY r.symbol
 ),
 latest AS (

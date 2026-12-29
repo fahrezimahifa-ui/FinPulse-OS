@@ -17,7 +17,7 @@ sources:
               - not_null
               - accepted_values:
                   arguments:
-                    values: ["US Equities & ETFs", "IDX Blue-Chips", "Crypto & Macro"]
+                    values: ["US Equities & ETFs", "IDX Blue-Chips", "Crypto & Macro", "Global Equities"]
       - name: clean_daily_prices
         description: "Corporate-action adjusted daily OHLCV bars"
         columns:

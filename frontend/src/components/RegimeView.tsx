@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertCircle, AlertTriangle, CheckCircle2, Layers, ShieldAlert } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { fetchRegimes } from "@/lib/api";
+import { fetchRegimes, isAbortError } from "@/lib/api";
 import { computePresetStartDate, formatPrice, formatSignedPct } from "@/lib/format";
 import type { RegimeResult, UniverseAsset } from "@/lib/types";
 import { HatchedProgressBar } from "./MicroCharts";
@@ -48,27 +48,37 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
   const [result, setResult] = useState<RegimeResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const loadRegimes = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
       const startDate = computePresetStartDate(selectedAsset?.latest_date ?? null, windowPreset);
-      const res = await fetchRegimes({
-        symbol: selectedSymbol,
-        n_states: nStates,
-        start_date: startDate,
-      });
+      const res = await fetchRegimes(
+        {
+          symbol: selectedSymbol,
+          n_states: nStates,
+          start_date: startDate,
+        },
+        controller.signal
+      );
       setResult(res);
     } catch (err) {
+      if (isAbortError(err)) return;
       setError(err instanceof Error ? err.message : "Failed to fit Gaussian HMM.");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [selectedSymbol, selectedAsset?.latest_date, nStates, windowPreset]);
 
   useEffect(() => {
     void loadRegimes();
+    return () => abortRef.current?.abort();
   }, [loadRegimes]);
 
   const currency = result?.currency ?? selectedAsset?.currency ?? "USD";
@@ -100,7 +110,7 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
               </span>
             </h2>
             <p className="mt-0.5 text-[12px] text-muted">
-              Baum-Welch EM + Viterbi decoding over daily return and 10-day realized volatility observations.
+              Vectorized scaled Baum-Welch EM + Viterbi decoding over daily return and 10-day realized volatility.
             </p>
           </div>
 
@@ -191,11 +201,11 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
             loading ? "opacity-65" : "opacity-100"
           }`}
         >
-          {/* Price + High-Vol Stress Probability Dual Chart */}
+          {/* Price + Multi-State Posterior Probability Dual Chart */}
           <section className="surface-panel p-6">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[15px] font-medium tracking-[-0.015em] text-foreground">
-                Price path &amp; HMM stress posterior probability
+                Price path &amp; HMM regime posteriors
               </span>
               <span className="text-[12px] text-muted tabular-nums">
                 {result.start_date} to {result.end_date} ({result.bars_count} bars)
@@ -215,11 +225,11 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
                     padding={{ left: 6, right: 14 }}
                   />
                   <YAxis
-                    tickFormatter={(v: number) => formatPrice(v, currency)}
+                    tickFormatter={(v: number) => formatPrice(v, currency, result.symbol)}
                     tick={{ fill: "#858FA3", fontSize: 10.5 }}
                     tickLine={false}
                     axisLine={false}
-                    width={72}
+                    width={76}
                     domain={["auto", "auto"]}
                   />
                   <Tooltip
@@ -231,7 +241,7 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
                       color: "#F4F6FA",
                     }}
                     labelStyle={{ color: "#B4BCCB", marginBottom: 4 }}
-                    formatter={(val: number) => [formatPrice(val, currency), "Adjusted Close"]}
+                    formatter={(val: number) => [formatPrice(val, currency, result.symbol), "Adjusted Close"]}
                   />
                   <Line
                     type="monotone"
@@ -240,7 +250,7 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
                     stroke="#38BDF8"
                     strokeWidth={1.9}
                     dot={false}
-                    animationDuration={260}
+                    animationDuration={220}
                     animationEasing="ease-out"
                   />
                 </LineChart>
@@ -248,19 +258,34 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
             </div>
 
             <div className="mt-4 border-t border-border-subtle pt-4">
-              <div className="mb-1.5 flex items-center justify-between text-[12px]">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
                 <span className="font-medium text-secondary">
-                  Posterior probability of Stress / High-Vol regime (%)
+                  Posterior regime probabilities (%)
                 </span>
-                <span className="text-loss tabular-nums">0% – 100%</span>
+                <div className="flex items-center gap-3 text-[11px] text-muted">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-[2px] bg-loss" />
+                    Stress
+                  </span>
+                  {result.n_states === 3 ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-[2px] bg-warn" />
+                      Transitional
+                    </span>
+                  ) : null}
+                </div>
               </div>
-              <div className="h-[112px] w-full">
+              <div className="h-[116px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={result.timeline} syncId="hmm-sync" margin={{ top: 4, right: 20, left: 4, bottom: 0 }}>
                     <defs>
                       <linearGradient id="stressFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#FB7185" stopOpacity={0.4} />
-                        <stop offset="100%" stopColor="#FB7185" stopOpacity={0.03} />
+                        <stop offset="0%" stopColor="#FB7185" stopOpacity={0.45} />
+                        <stop offset="100%" stopColor="#FB7185" stopOpacity={0.04} />
+                      </linearGradient>
+                      <linearGradient id="midFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#FBBF24" stopOpacity={0.30} />
+                        <stop offset="100%" stopColor="#FBBF24" stopOpacity={0.03} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
@@ -271,7 +296,7 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
                       tick={{ fill: "#858FA3", fontSize: 10.5 }}
                       tickLine={false}
                       axisLine={false}
-                      width={72}
+                      width={76}
                     />
                     <Tooltip
                       contentStyle={{
@@ -282,17 +307,27 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
                         color: "#F4F6FA",
                       }}
                       labelStyle={{ color: "#B4BCCB", marginBottom: 4 }}
-                      formatter={(val: number) => [`${val.toFixed(1)}%`, "Stress Prob"]}
+                      formatter={(val: number, name: string) => [`${val.toFixed(1)}%`, name]}
                     />
+                    {result.n_states === 3 ? (
+                      <Area
+                        type="monotone"
+                        dataKey="prob_mid_vol"
+                        name="Transitional"
+                        stroke="#FBBF24"
+                        strokeWidth={1.2}
+                        fill="url(#midFill)"
+                        animationDuration={220}
+                      />
+                    ) : null}
                     <Area
                       type="monotone"
                       dataKey="prob_high_vol"
-                      name="Stress Prob (%)"
+                      name="Stress / High-Vol"
                       stroke="#FB7185"
-                      strokeWidth={1.4}
+                      strokeWidth={1.5}
                       fill="url(#stressFill)"
-                      animationDuration={260}
-                      animationEasing="ease-out"
+                      animationDuration={220}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -329,7 +364,11 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
                         <td className="px-3 py-2.5 text-right text-foreground">
                           {st.share_pct.toFixed(1)}% ({st.days_count}d)
                         </td>
-                        <td className={`px-3 py-2.5 text-right font-medium ${st.annualized_return_pct >= 0 ? "text-gain" : "text-loss"}`}>
+                        <td
+                          className={`px-3 py-2.5 text-right font-medium ${
+                            st.annualized_return_pct >= 0 ? "text-gain" : "text-loss"
+                          }`}
+                        >
                           {formatSignedPct(st.annualized_return_pct)}
                         </td>
                         <td className="px-3 py-2.5 text-right text-secondary">

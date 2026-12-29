@@ -30,6 +30,7 @@ interface StrategyControlBarProps {
   onSlippageBpsChange: (val: number) => void;
   onRun: () => void;
   running: boolean;
+  isDirty?: boolean;
 }
 
 const PRESETS: DatePreset[] = ["1Y", "3Y", "5Y", "MAX"];
@@ -51,12 +52,19 @@ export function StrategyControlBar({
   onSlippageBpsChange,
   onRun,
   running,
+  isDirty = false,
 }: StrategyControlBarProps) {
   const activeStrategy = strategies.find((s) => s.id === selectedStrategyId);
 
   return (
     <section aria-label="Backtest strategy configuration" className="surface-panel p-5">
-      <div className="flex flex-wrap items-end gap-2.5">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onRun();
+        }}
+        className="flex flex-wrap items-end gap-2.5"
+      >
         {/* Strategy Selector */}
         <div className="min-w-[230px] flex-1 xl:max-w-[258px]">
           <label
@@ -95,9 +103,9 @@ export function StrategyControlBar({
           />
         </div>
 
-        {/* Dynamic Strategy Parameters (reserve 2 slots during bootstrap to prevent CLS) */}
+        {/* Dynamic Strategy Parameters (identical wrapper in skeleton & loaded state -> 0.00 mobile CLS) */}
         {activeStrategy ? (
-          <div key={selectedStrategyId} className="panel-enter flex items-end gap-2.5">
+          <div key={selectedStrategyId} className="panel-enter flex flex-wrap items-end gap-2.5">
             {activeStrategy.parameters.map((spec) => {
               const val = params[spec.key] ?? spec.default;
               return (
@@ -127,16 +135,16 @@ export function StrategyControlBar({
             })}
           </div>
         ) : (
-          <>
+          <div className="flex flex-wrap items-end gap-2.5">
             <div className="w-[88px]">
-              <span className="mb-1.5 block text-[11.5px] font-medium text-muted">Fast window</span>
+              <span className="mb-1.5 block truncate text-[11.5px] font-medium text-muted">Fast SMA (days)</span>
               <div className="skeleton h-9 w-full rounded-[8px]" />
             </div>
             <div className="w-[88px]">
-              <span className="mb-1.5 block text-[11.5px] font-medium text-muted">Slow window</span>
+              <span className="mb-1.5 block truncate text-[11.5px] font-medium text-muted">Slow SMA (days)</span>
               <div className="skeleton h-9 w-full rounded-[8px]" />
             </div>
-          </>
+          </div>
         )}
 
         {/* Capital & Friction */}
@@ -197,10 +205,12 @@ export function StrategyControlBar({
         </div>
 
         {/* Crisp White Monochrome Execute CTA */}
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          {isDirty ? (
+            <span className="text-[11px] font-medium text-warn">Unsaved edits</span>
+          ) : null}
           <button
-            type="button"
-            onClick={onRun}
+            type="submit"
             disabled={running}
             aria-busy={running}
             className="btn-primary inline-flex h-9 min-w-[124px] items-center justify-center gap-1.5 whitespace-nowrap px-3.5 text-[12.5px] font-medium"
@@ -218,9 +228,9 @@ export function StrategyControlBar({
             )}
           </button>
         </div>
-      </div>
+      </form>
 
-      <div className="mt-3 min-h-[29px] border-t border-border-subtle pt-3 text-[12px] text-muted">
+      <div className="mt-3 min-h-[58px] border-t border-border-subtle pt-3 text-[12px] text-muted sm:min-h-[29px]">
         {activeStrategy ? (
           <p key={activeStrategy.id} className="value-swap">
             {activeStrategy.summary} Signals evaluate at bar{" "}

@@ -6,12 +6,30 @@ export interface UniverseAsset {
   currency: string;
   annualization_days: number;
   benchmark_symbol: string;
+  is_custom?: boolean;
+  is_index?: boolean;
   latest_date: string | null;
   earliest_date: string | null;
   bars_count: number;
   latest_close: number | null;
   change_1d_pct: number | null;
   change_1y_pct: number | null;
+}
+
+export interface TickerSearchItem {
+  symbol: string;
+  name: string;
+  exchange: string;
+  asset_class: string;
+  currency: string;
+  already_loaded: boolean;
+}
+
+export interface WatchlistRecord {
+  id: string;
+  name: string;
+  symbols: string[];
+  updated_at: string;
 }
 
 export interface StrategyParamSpec {
@@ -43,9 +61,15 @@ export interface BacktestMetrics {
   sharpe_ratio: number;
   benchmark_sharpe_ratio: number;
   sortino_ratio: number;
+  alpha_pct?: number;
+  beta?: number;
+  information_ratio?: number;
+  probabilistic_sharpe_pct?: number;
   max_drawdown_pct: number;
   benchmark_max_drawdown_pct: number;
+  max_drawdown_duration_days?: number;
   calmar_ratio: number;
+  annualized_turnover_pct?: number;
   win_rate_pct: number;
   profit_factor: number;
   avg_trade_return_pct: number;
@@ -99,6 +123,7 @@ export interface BacktestResult {
   initial_capital: number;
   fee_bps: number;
   slippage_bps: number;
+  risk_free_rate_pct?: number;
   start_date: string;
   end_date: string;
   bars_count: number;
@@ -158,6 +183,7 @@ export interface BacktestPayload {
   initial_capital: number;
   fee_bps: number;
   slippage_bps: number;
+  risk_free_rate_pct?: number;
 }
 
 /* Phase 2: VaR/CVaR & Portfolio Risk */
@@ -249,6 +275,7 @@ export interface WalkForwardResult {
   asset_name: string;
   currency: string;
   strategy_id: string;
+  window_mode?: "rolling" | "expanding";
   train_bars: number;
   test_bars: number;
   folds_count: number;
@@ -302,6 +329,7 @@ export interface RegimeResult {
     label: string;
     as_of_date: string;
     probabilities: Record<string, number>;
+    filtered_probabilities?: Record<string, number>;
   };
   regime_stats: RegimeStat[];
   transition_matrix: Array<{
@@ -316,7 +344,9 @@ export interface RegimeResult {
     state_id: number;
     regime: string;
     prob_low_vol: number;
+    prob_mid_vol?: number;
     prob_high_vol: number;
+    filtered_prob_high_vol?: number;
   }>;
 }
 

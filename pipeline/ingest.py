@@ -19,9 +19,46 @@ import yfinance as yf
 
 from pipeline.db import get_connection, init_db
 from pipeline.quality import QualityCheckResult, clean_and_validate_ohlcv
-from pipeline.universe import DEFAULT_SYMBOLS
+from pipeline.universe import AssetSpec, DEFAULT_SYMBOLS, infer_asset_spec
 
 logger = logging.getLogger("finpulse.ingest")
+
+
+def register_custom_asset(spec: AssetSpec, db_path: str | Path | None = None) -> AssetSpec:
+    """Register or update a custom ticker inside the DuckDB `assets` dimension table."""
+    init_db(db_path)
+    with get_connection(db_path, read_only=False) as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO assets (
+                symbol, name, asset_class, exchange, currency, annualization_days, benchmark_symbol
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                spec.symbol,
+                spec.name,
+                spec.asset_class,
+                spec.exchange,
+                spec.currency,
+                spec.annualization_days,
+                spec.benchmark_symbol,
+            ],
+        )
+    return spec
+
+
+def lookup_ticker_metadata(symbol: str) -> AssetSpec:
+    """Fetch lightweight metadata from yfinance for a user-supplied ticker symbol."""
+    sym = symbol.strip().upper()
+    info: dict = {}
+    try:
+        tk = yf.Ticker(sym)
+        raw_info = tk.info
+        if isinstance(raw_info, dict):
+            info = raw_info
+    except Exception as exc:
+        logger.warning("Metadata lookup fallback for %s: %s", sym, exc)
+    return infer_asset_spec(sym, info)
 
 
 @dataclass(frozen=True)

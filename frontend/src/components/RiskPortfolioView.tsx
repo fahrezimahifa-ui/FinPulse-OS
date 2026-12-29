@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertCircle, Loader2, ShieldAlert } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -15,7 +15,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { fetchAssetRisk, fetchPortfolioRisk } from "@/lib/api";
+import { fetchAssetRisk, fetchPortfolioRisk, isAbortError } from "@/lib/api";
 import {
   computePresetStartDate,
   formatCompactCurrency,
@@ -65,21 +65,32 @@ export function RiskPortfolioView({
   const [portLoading, setPortLoading] = useState(false);
   const [portError, setPortError] = useState<string | null>(null);
 
+  const assetAbortRef = useRef<AbortController | null>(null);
+  const portAbortRef = useRef<AbortController | null>(null);
+
   const loadAssetRisk = useCallback(async () => {
+    assetAbortRef.current?.abort();
+    const controller = new AbortController();
+    assetAbortRef.current = controller;
+
     setAssetLoading(true);
     setAssetError(null);
     try {
       const startDate = computePresetStartDate(selectedAsset?.latest_date ?? null, datePreset);
-      const res = await fetchAssetRisk({
-        symbol: selectedSymbol,
-        start_date: startDate,
-        mc_simulations: 10_000,
-      });
+      const res = await fetchAssetRisk(
+        {
+          symbol: selectedSymbol,
+          start_date: startDate,
+          mc_simulations: 10_000,
+        },
+        controller.signal
+      );
       setAssetRisk(res);
     } catch (err) {
+      if (isAbortError(err)) return;
       setAssetError(err instanceof Error ? err.message : "Failed to compute asset risk.");
     } finally {
-      setAssetLoading(false);
+      if (!controller.signal.aborted) setAssetLoading(false);
     }
   }, [selectedSymbol, selectedAsset?.latest_date, datePreset]);
 
@@ -89,21 +100,29 @@ export function RiskPortfolioView({
         setPortError("Select at least 2 symbols for portfolio risk analysis.");
         return;
       }
+      portAbortRef.current?.abort();
+      const controller = new AbortController();
+      portAbortRef.current = controller;
+
       setPortLoading(true);
       setPortError(null);
       try {
         const startDate = computePresetStartDate(selectedAsset?.latest_date ?? null, datePreset);
-        const res = await fetchPortfolioRisk({
-          symbols: syms,
-          weighting: w,
-          start_date: startDate,
-          initial_capital: 100_000,
-        });
+        const res = await fetchPortfolioRisk(
+          {
+            symbols: syms,
+            weighting: w,
+            start_date: startDate,
+            initial_capital: 100_000,
+          },
+          controller.signal
+        );
         setPortRisk(res);
       } catch (err) {
+        if (isAbortError(err)) return;
         setPortError(err instanceof Error ? err.message : "Failed to compute portfolio risk.");
       } finally {
-        setPortLoading(false);
+        if (!controller.signal.aborted) setPortLoading(false);
       }
     },
     [basket, weighting, selectedAsset?.latest_date, datePreset]
@@ -111,10 +130,12 @@ export function RiskPortfolioView({
 
   useEffect(() => {
     void loadAssetRisk();
+    return () => assetAbortRef.current?.abort();
   }, [loadAssetRisk]);
 
   useEffect(() => {
     void loadPortfolioRisk();
+    return () => portAbortRef.current?.abort();
   }, [loadPortfolioRisk]);
 
   function toggleBasketSymbol(sym: string) {

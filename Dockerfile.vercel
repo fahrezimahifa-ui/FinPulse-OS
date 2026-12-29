@@ -1,0 +1,43 @@
+FROM node:22-slim AS frontend-builder
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm ci || npm install
+COPY frontend ./
+RUN mkdir -p public
+ENV NEXT_PUBLIC_API_URL=""
+ENV INTERNAL_API_PROXY_URL="http://127.0.0.1:8000"
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+FROM python:3.12-slim
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app:/app/backend \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=80
+
+COPY --from=frontend-builder /usr/local/bin/node /usr/local/bin/node
+
+COPY backend/requirements.txt ./backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt
+
+COPY pipeline ./pipeline
+COPY warehouse ./warehouse
+COPY backend ./backend
+COPY --from=frontend-builder /web/.next/standalone ./frontend
+COPY --from=frontend-builder /web/.next/static ./frontend/.next/static
+COPY --from=frontend-builder /web/public ./frontend/public
+
+# Pre-bake 10Y DuckDB lakehouse + dbt Medallion Bronze/Silver/Gold marts during build for sub-second cold starts
+RUN mkdir -p /app/data /app/seed && \
+    FINPULSE_DB_PATH=/app/seed/finpulse.duckdb python -m pipeline.ingest --period 10y && \
+    (cd /app/warehouse && FINPULSE_DB_PATH=/app/seed/finpulse.duckdb dbt run --profiles-dir .)
+
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
+
+EXPOSE 80
+ENTRYPOINT ["/entrypoint.sh"]

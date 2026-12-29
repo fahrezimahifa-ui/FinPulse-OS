@@ -36,11 +36,22 @@ WITH base AS (
         ) * SQRT(a.annualization_days) AS realized_vol_63d,
         LAG(p.close, 21) OVER (PARTITION BY p.symbol ORDER BY p.trade_date) AS close_21d_ago,
         LAG(p.close, 63) OVER (PARTITION BY p.symbol ORDER BY p.trade_date) AS close_63d_ago,
-        LAG(p.close, 252) OVER (PARTITION BY p.symbol ORDER BY p.trade_date) AS close_252d_ago,
-        MAX(p.close) OVER (
-            PARTITION BY p.symbol ORDER BY p.trade_date
-            ROWS BETWEEN 251 PRECEDING AND CURRENT ROW
-        ) AS high_52w
+        CASE
+            WHEN a.annualization_days = 365
+            THEN LAG(p.close, 365) OVER (PARTITION BY p.symbol ORDER BY p.trade_date)
+            ELSE LAG(p.close, 252) OVER (PARTITION BY p.symbol ORDER BY p.trade_date)
+        END AS close_1y_ago,
+        CASE
+            WHEN a.annualization_days = 365
+            THEN MAX(p.close) OVER (
+                PARTITION BY p.symbol ORDER BY p.trade_date
+                ROWS BETWEEN 364 PRECEDING AND CURRENT ROW
+            )
+            ELSE MAX(p.close) OVER (
+                PARTITION BY p.symbol ORDER BY p.trade_date
+                ROWS BETWEEN 251 PRECEDING AND CURRENT ROW
+            )
+        END AS high_52w
     FROM {{ ref('stg_market_prices') }} p
     INNER JOIN {{ ref('stg_assets') }} a ON p.symbol = a.symbol
 )
@@ -66,6 +77,6 @@ SELECT
     realized_vol_63d,
     CASE WHEN close_21d_ago > 0 THEN (close / close_21d_ago) - 1.0 ELSE NULL END AS mom_1m,
     CASE WHEN close_63d_ago > 0 THEN (close / close_63d_ago) - 1.0 ELSE NULL END AS mom_3m,
-    CASE WHEN close_252d_ago > 0 THEN (close / close_252d_ago) - 1.0 ELSE NULL END AS mom_1y,
+    CASE WHEN close_1y_ago > 0 THEN (close / close_1y_ago) - 1.0 ELSE NULL END AS mom_1y,
     CASE WHEN high_52w > 0 THEN (close / high_52w) - 1.0 ELSE 0.0 END AS drawdown_from_52w_high
 FROM base

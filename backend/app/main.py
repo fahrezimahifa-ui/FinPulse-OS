@@ -24,7 +24,7 @@ disable_docs = os.getenv("FINPULSE_DISABLE_DOCS", "").strip().lower() in {"1", "
 
 app = FastAPI(
     title="FinPulse OS API",
-    version="1.0.0",
+    version="2.0.0",
     description="Live DuckDB + dbt market lakehouse, leak-free backtesting, VaR/CVaR portfolio risk, Walk-Forward Optimization, and HMM regime detection API.",
     docs_url=None if disable_docs else "/docs",
     redoc_url=None if disable_docs else "/redoc",
@@ -42,7 +42,7 @@ allowed_origins = [
 
 allowed_origin_regex = (
     os.getenv("FINPULSE_CORS_ORIGIN_REGEX")
-    or r"^https://finpulse(-os-green|-os-sagittarius2|-[a-z0-9]+-sagittarius2)\.vercel\.app$"
+    or r"^https://finpulse-os-[a-z0-9-]+\.vercel\.app$"
 )
 
 app.add_middleware(SecurityHeadersAndBodyLimitMiddleware)
@@ -51,8 +51,8 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_origin_regex=allowed_origin_regex,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Accept"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept", "X-Gemini-Api-Key"],
 )
 
 
@@ -69,7 +69,7 @@ app.include_router(analytics.router)
 
 @app.get("/")
 def root() -> dict[str, str]:
-    payload = {"service": "FinPulse OS API", "version": "1.0.0"}
+    payload = {"service": "FinPulse OS API", "version": "2.0.0"}
     if not disable_docs:
         payload["docs"] = "/docs"
     return payload

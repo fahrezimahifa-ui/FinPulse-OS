@@ -1,14 +1,36 @@
 import type { NextConfig } from "next";
 
 const isProd = process.env.NODE_ENV === "production";
-const sameOriginApi = process.env.NEXT_PUBLIC_API_URL === "";
+const rawPublicApiUrl = process.env.NEXT_PUBLIC_API_URL;
+const sameOriginApi = rawPublicApiUrl === "";
 const internalApiProxy = process.env.INTERNAL_API_PROXY_URL;
 
-const connectSrc = sameOriginApi
-  ? "connect-src 'self'"
-  : isProd
-  ? "connect-src 'self' http://127.0.0.1:8000 http://localhost:8000"
-  : "connect-src 'self' http://127.0.0.1:8000 http://localhost:8000 ws://127.0.0.1:3000 ws://localhost:3000";
+function extractOrigin(url?: string): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+const publicApiOrigin = extractOrigin(rawPublicApiUrl);
+const connectSources = new Set<string>(["'self'"]);
+if (!sameOriginApi) {
+  if (publicApiOrigin) {
+    connectSources.add(publicApiOrigin);
+  } else {
+    connectSources.add("http://127.0.0.1:8000");
+    connectSources.add("http://localhost:8000");
+  }
+  if (!isProd) {
+    connectSources.add("http://127.0.0.1:8000");
+    connectSources.add("http://localhost:8000");
+    connectSources.add("ws://127.0.0.1:3000");
+    connectSources.add("ws://localhost:3000");
+  }
+}
+const connectSrc = `connect-src ${Array.from(connectSources).join(" ")}`;
 
 const cspDirectives = [
   "default-src 'self'",

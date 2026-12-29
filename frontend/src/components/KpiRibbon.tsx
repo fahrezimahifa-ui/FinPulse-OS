@@ -52,11 +52,11 @@ export const KpiRibbon = React.memo(function KpiRibbon({
   if (loading && !metrics) {
     return (
       <section className="grid grid-cols-1 gap-3 lg:grid-cols-12" aria-busy="true">
-        <div className="skeleton h-[238px] lg:col-span-5" />
+        <div className="skeleton h-[252px] sm:h-[242px] lg:col-span-5" />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-7">
-          <div className="skeleton h-[116px]" />
-          <div className="skeleton h-[116px]" />
-          <div className="skeleton h-[110px] sm:col-span-2" />
+          <div className="skeleton h-[130px]" />
+          <div className="skeleton h-[130px]" />
+          <div className="skeleton h-[194px] sm:h-[122px] sm:col-span-2" />
         </div>
       </section>
     );
@@ -65,6 +65,8 @@ export const KpiRibbon = React.memo(function KpiRibbon({
   if (!metrics) return null;
 
   const beatBenchmark = metrics.excess_return_pct >= 0;
+  // Drawdowns are negative (e.g. -9.47% > -18.80% means shallower drawdown than Buy & Hold)
+  const lowerDrawdown = metrics.max_drawdown_pct > metrics.benchmark_max_drawdown_pct;
   const exposedRatio = Math.max(0.05, Math.min(0.95, metrics.exposure_pct / 100));
   const metricKey = `${metrics.total_return_pct.toFixed(2)}-${metrics.sharpe_ratio.toFixed(2)}-${metrics.total_trades}`;
 
@@ -82,11 +84,21 @@ export const KpiRibbon = React.memo(function KpiRibbon({
             <span className="text-[12.5px] text-white/80">Strategy total return</span>
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[6px] bg-white/14 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xs">
               {beatBenchmark ? (
-                <TrendingUp className="h-3.5 w-3.5 shrink-0 text-emerald-300" strokeWidth={1.8} />
+                <>
+                  <TrendingUp className="h-3.5 w-3.5 shrink-0 text-emerald-300" strokeWidth={1.8} />
+                  Outperforming B&amp;H
+                </>
+              ) : lowerDrawdown ? (
+                <>
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-sky-200" strokeWidth={1.8} />
+                  Lower drawdown
+                </>
               ) : (
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-sky-200" strokeWidth={1.8} />
+                <>
+                  <TrendingDown className="h-3.5 w-3.5 shrink-0 text-amber-200" strokeWidth={1.8} />
+                  Trailing B&amp;H
+                </>
               )}
-              {beatBenchmark ? "Outperforming B&H" : "Lower drawdown"}
             </span>
           </div>
 
@@ -107,9 +119,15 @@ export const KpiRibbon = React.memo(function KpiRibbon({
             highlightIndex={heroValues.length - 1}
             rows={7}
           />
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-white/75 tabular-nums">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/75 tabular-nums">
             <span>Buy &amp; Hold {formatSignedPct(metrics.benchmark_return_pct, 1)}</span>
-            <span>Spread {formatSignedPct(metrics.excess_return_pct, 1)}</span>
+            {metrics.alpha_pct !== undefined && metrics.beta !== undefined ? (
+              <span>
+                Alpha {formatSignedPct(metrics.alpha_pct, 1)} / Beta {metrics.beta.toFixed(2)}
+              </span>
+            ) : (
+              <span>Spread {formatSignedPct(metrics.excess_return_pct, 1)}</span>
+            )}
           </div>
         </div>
       </div>
@@ -123,6 +141,9 @@ export const KpiRibbon = React.memo(function KpiRibbon({
               <span className="text-[12px] font-medium text-muted">CAGR &amp; Sharpe</span>
               <span className="text-[11.5px] text-secondary tabular-nums">
                 Sharpe {formatRatio(metrics.sharpe_ratio)}
+                {metrics.probabilistic_sharpe_pct !== undefined
+                  ? ` (PSR ${metrics.probabilistic_sharpe_pct.toFixed(0)}%)`
+                  : ""}
               </span>
             </div>
             <div key={`cagr-${metricKey}`} className="value-swap mt-1.5 flex items-baseline gap-2.5">
@@ -156,6 +177,9 @@ export const KpiRibbon = React.memo(function KpiRibbon({
               </span>
               <span className="text-[12px] text-muted tabular-nums">
                 Vol {metrics.annualized_volatility_pct.toFixed(1)}%
+                {metrics.max_drawdown_duration_days !== undefined
+                  ? `, ${metrics.max_drawdown_duration_days}d dur`
+                  : ""}
               </span>
             </div>
           </div>
@@ -191,6 +215,9 @@ export const KpiRibbon = React.memo(function KpiRibbon({
                   </span>
                   <span className="text-[12px] text-muted tabular-nums">
                     Fees {formatCompactCurrency(metrics.total_fees_paid, currency)}
+                    {metrics.annualized_turnover_pct !== undefined
+                      ? `, ${metrics.annualized_turnover_pct.toFixed(0)}% turn/yr`
+                      : ""}
                   </span>
                 </div>
               </div>

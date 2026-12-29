@@ -21,11 +21,16 @@ import {
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  addTickerToUniverse,
   fetchLakehouseHealth,
   fetchStrategies,
   fetchUniverse,
+  fetchWatchlists,
+  isAbortError,
+  removeCustomTicker,
   runBacktestRequest,
   triggerMarketIngest,
+  upsertWatchlist,
 } from "@/lib/api";
 import { computePresetStartDate, formatPrice, formatSignedPct } from "@/lib/format";
 import type {
@@ -33,6 +38,7 @@ import type {
   LakehouseHealth,
   StrategyDefinition,
   UniverseAsset,
+  WatchlistRecord,
 } from "@/lib/types";
 import { BottomAnalyticsTabs } from "./BottomAnalyticsTabs";
 import { KpiRibbon } from "./KpiRibbon";
@@ -41,10 +47,11 @@ import { WatchlistRail } from "./WatchlistRail";
 
 function ChartLoadingSkeleton() {
   return (
-    <section className="surface-panel p-6" aria-busy="true">
-      <div className="skeleton h-4 w-56 rounded-[6px]" />
+    <section className="surface-panel min-h-[548px] p-6" aria-busy="true">
+      <div className="skeleton h-5 w-56 rounded-[6px]" />
+      <div className="skeleton mt-1.5 h-4 w-72 rounded-[4px]" />
       <div className="skeleton mt-4 h-[300px] rounded-[10px]" />
-      <div className="skeleton mt-4 h-[116px] rounded-[10px]" />
+      <div className="skeleton mt-5 h-[116px] rounded-[10px]" />
     </section>
   );
 }
@@ -139,6 +146,7 @@ function defaultParamsFor(strategy?: StrategyDefinition): Record<string, number>
 export function TerminalWorkspace() {
   const [mode, setMode] = useState<ResearchMode>("backtest");
   const [universe, setUniverse] = useState<UniverseAsset[]>([]);
+  const [watchlists, setWatchlists] = useState<WatchlistRecord[]>([]);
   const [strategies, setStrategies] = useState<StrategyDefinition[]>([]);
   const [lakehouse, setLakehouse] = useState<LakehouseHealth | null>(null);
   const [bootLoading, setBootLoading] = useState(true);
@@ -171,11 +179,22 @@ export function TerminalWorkspace() {
   });
 
   const initializedRef = useRef(false);
+  const backtestAbortRef = useRef<AbortController | null>(null);
 
   const selectedAsset = useMemo(
     () => universe.find((a) => a.symbol === selectedSymbol) ?? null,
     [universe, selectedSymbol]
   );
+
+  const isBacktestDirty = useMemo(() => {
+    if (!result) return false;
+    if (result.initial_capital !== initialCapital) return true;
+    if (result.fee_bps !== feeBps || result.slippage_bps !== slippageBps) return true;
+    for (const [k, v] of Object.entries(params)) {
+      if (result.params[k] !== v) return true;
+    }
+    return false;
+  }, [result, initialCapital, feeBps, slippageBps, params]);
 
   const activeNav = ALL_MODES.find((m) => m.id === mode) ?? BACKTEST_ITEM;
 
@@ -198,24 +217,32 @@ export function TerminalWorkspace() {
 
       const startDate = computePresetStartDate(latestDt, preset);
 
+      backtestAbortRef.current?.abort();
+      const controller = new AbortController();
+      backtestAbortRef.current = controller;
+
       setRunning(true);
       setBacktestError(null);
       try {
-        const res = await runBacktestRequest({
-          symbol: sym,
-          strategy_id: strat,
-          params: p,
-          start_date: startDate,
-          initial_capital: initialCapital,
-          fee_bps: feeBps,
-          slippage_bps: slippageBps,
-        });
+        const res = await runBacktestRequest(
+          {
+            symbol: sym,
+            strategy_id: strat,
+            params: p,
+            start_date: startDate,
+            initial_capital: initialCapital,
+            fee_bps: feeBps,
+            slippage_bps: slippageBps,
+          },
+          controller.signal
+        );
         setResult(res);
       } catch (err) {
+        if (isAbortError(err)) return;
         const message = err instanceof Error ? err.message : "Failed to run backtest.";
         setBacktestError(message);
       } finally {
-        setRunning(false);
+        if (!controller.signal.aborted) setRunning(false);
       }
     },
     [selectedSymbol, strategyId, params, datePreset, initialCapital, feeBps, slippageBps, universe]
@@ -225,14 +252,16 @@ export function TerminalWorkspace() {
     setBootLoading(true);
     setBootError(null);
     try {
-      const [univ, strats, health] = await Promise.all([
+      const [univ, strats, health, wls] = await Promise.all([
         fetchUniverse(),
         fetchStrategies(),
         fetchLakehouseHealth(),
+        fetchWatchlists().catch(() => [] as WatchlistRecord[]),
       ]);
       setUniverse(univ);
       setStrategies(strats);
       setLakehouse(health);
+      setWatchlists(wls);
 
       if (!initializedRef.current && univ.length > 0 && strats.length > 0) {
         initializedRef.current = true;
@@ -261,7 +290,9 @@ export function TerminalWorkspace() {
             });
             setResult(firstRes);
           } catch (err) {
-            setBacktestError(err instanceof Error ? err.message : "Initial backtest failed.");
+            if (!isAbortError(err)) {
+              setBacktestError(err instanceof Error ? err.message : "Initial backtest failed.");
+            }
           } finally {
             setRunning(false);
           }
@@ -280,6 +311,7 @@ export function TerminalWorkspace() {
 
   useEffect(() => {
     void loadBootstrap();
+    return () => backtestAbortRef.current?.abort();
   }, [loadBootstrap]);
 
   useEffect(() => {
@@ -363,6 +395,72 @@ export function TerminalWorkspace() {
     } finally {
       setIngesting(false);
     }
+  }
+
+  async function handleAddTicker(symbol: string) {
+    const res = await addTickerToUniverse(symbol, "10y");
+    const [univ, health] = await Promise.all([fetchUniverse(), fetchLakehouseHealth()]);
+    setUniverse(univ);
+    setLakehouse(health);
+    setRefreshKey((k) => k + 1);
+    const addedSym = res.asset?.symbol ?? symbol.toUpperCase();
+    setSelectedSymbol(addedSym);
+    setIngestBanner(
+      `Added ${addedSym} (${res.ingest.rows_upserted.toLocaleString()} clean bars${
+        res.ingest.dbt_refreshed ? ", dbt Gold marts updated" : ""
+      })`
+    );
+    if (mode === "backtest") {
+      await executeBacktest({
+        symbol: addedSym,
+        latestDate: res.asset?.latest_date ?? null,
+      });
+    }
+  }
+
+  async function handleRemoveCustomTicker(symbol: string) {
+    await removeCustomTicker(symbol);
+    const [univ, health, wls] = await Promise.all([
+      fetchUniverse(),
+      fetchLakehouseHealth(),
+      fetchWatchlists().catch(() => watchlists),
+    ]);
+    setUniverse(univ);
+    setLakehouse(health);
+    setWatchlists(wls);
+    setRefreshKey((k) => k + 1);
+    if (selectedSymbol === symbol) {
+      const fallback = univ.find((a) => a.symbol === "SPY") ?? univ[0];
+      if (fallback) {
+        setSelectedSymbol(fallback.symbol);
+        if (mode === "backtest") {
+          void executeBacktest({ symbol: fallback.symbol, latestDate: fallback.latest_date });
+        }
+      }
+    }
+  }
+
+  async function handleToggleStar(symbol: string) {
+    const primary = watchlists[0] ?? {
+      id: "core-cross-border",
+      name: "Core Cross-Border",
+      symbols: ["SPY"],
+      updated_at: new Date().toISOString(),
+    };
+    const exists = primary.symbols.includes(symbol);
+    const nextSymbols = exists
+      ? primary.symbols.filter((s) => s !== symbol)
+      : [...primary.symbols, symbol];
+    if (nextSymbols.length === 0) return;
+
+    const updated = await upsertWatchlist({
+      id: primary.id,
+      name: primary.name,
+      symbols: nextSymbols,
+    });
+    setWatchlists((prev) =>
+      prev.length === 0 ? [updated] : prev.map((w, idx) => (idx === 0 ? updated : w))
+    );
   }
 
   const chg1d = selectedAsset?.change_1d_pct ?? null;
@@ -518,8 +616,12 @@ export function TerminalWorkspace() {
         {!isCompact ? (
           <WatchlistRail
             assets={universe}
+            watchlists={watchlists}
             selectedSymbol={selectedSymbol}
             onSelect={handleSelectSymbol}
+            onAddTicker={handleAddTicker}
+            onRemoveCustomTicker={handleRemoveCustomTicker}
+            onToggleStar={handleToggleStar}
             loading={bootLoading}
           />
         ) : (
@@ -596,7 +698,7 @@ export function TerminalWorkspace() {
                 <div key={selectedAsset.symbol} className="value-swap flex shrink-0 items-center gap-2 text-[12.5px]">
                   <span className="font-mono font-medium text-accent">{selectedAsset.symbol}</span>
                   <span className="font-medium text-foreground tabular-nums">
-                    {formatPrice(selectedAsset.latest_close, selectedAsset.currency)}
+                    {formatPrice(selectedAsset.latest_close, selectedAsset.currency, selectedAsset.symbol)}
                   </span>
                   <span
                     className={`hidden items-center gap-0.5 tabular-nums sm:inline-flex ${
@@ -707,6 +809,7 @@ export function TerminalWorkspace() {
                 onSlippageBpsChange={setSlippageBps}
                 onRun={() => void executeBacktest()}
                 running={running}
+                isDirty={isBacktestDirty}
               />
 
               {backtestError ? (

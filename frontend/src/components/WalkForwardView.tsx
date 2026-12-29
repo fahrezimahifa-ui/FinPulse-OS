@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertCircle, CheckCircle2, Download, GitBranch, Loader2, Play } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Area,
   CartesianGrid,
@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { fetchWalkForward } from "@/lib/api";
+import { fetchWalkForward, isAbortError } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import {
   computePresetStartDate,
@@ -30,6 +30,11 @@ const HORIZON_OPTIONS = [
   { id: "3Y", label: "3Y" },
   { id: "5Y", label: "5Y" },
   { id: "MAX", label: "MAX" },
+] as const;
+
+const WINDOW_MODE_OPTIONS = [
+  { id: "rolling", label: "Rolling" },
+  { id: "expanding", label: "Expanding" },
 ] as const;
 
 interface WalkForwardViewProps {
@@ -53,58 +58,97 @@ export function WalkForwardView({
   slippageBps,
   initialCapital,
 }: WalkForwardViewProps) {
-  const [trainBars, setTrainBars] = useState(252);
-  const [testBars, setTestBars] = useState(63);
+  const [trainBarsInput, setTrainBarsInput] = useState("252");
+  const [testBarsInput, setTestBarsInput] = useState("63");
+  const [appliedTrain, setAppliedTrain] = useState(252);
+  const [appliedTest, setAppliedTest] = useState(63);
+  const [windowMode, setWindowMode] = useState<"rolling" | "expanding">("rolling");
   const [windowPreset, setWindowPreset] = useState<DatePreset>("5Y");
   const [result, setResult] = useState<WalkForwardResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const runWfo = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const startDate = computePresetStartDate(selectedAsset?.latest_date ?? null, windowPreset);
-      const res = await fetchWalkForward({
-        symbol: selectedSymbol,
-        strategy_id: strategyId,
-        train_bars: trainBars,
-        test_bars: testBars,
-        start_date: startDate,
-        initial_capital: initialCapital,
-        fee_bps: feeBps,
-        slippage_bps: slippageBps,
-      });
-      setResult(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Walk-forward optimization failed.");
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    selectedSymbol,
-    selectedAsset?.latest_date,
-    strategyId,
-    trainBars,
-    testBars,
-    windowPreset,
-    initialCapital,
-    feeBps,
-    slippageBps,
-  ]);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const runWfo = useCallback(
+    async (trainOverride?: number, testOverride?: number) => {
+      const train = Math.min(756, Math.max(60, trainOverride ?? appliedTrain));
+      const test = Math.min(252, Math.max(20, testOverride ?? appliedTest));
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setLoading(true);
+      setError(null);
+      try {
+        const startDate = computePresetStartDate(selectedAsset?.latest_date ?? null, windowPreset);
+        const res = await fetchWalkForward(
+          {
+            symbol: selectedSymbol,
+            strategy_id: strategyId,
+            train_bars: train,
+            test_bars: test,
+            window_mode: windowMode,
+            start_date: startDate,
+            initial_capital: initialCapital,
+            fee_bps: feeBps,
+            slippage_bps: slippageBps,
+          },
+          controller.signal
+        );
+        setResult(res);
+      } catch (err) {
+        if (isAbortError(err)) return;
+        setError(err instanceof Error ? err.message : "Walk-forward optimization failed.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    },
+    [
+      selectedSymbol,
+      selectedAsset?.latest_date,
+      strategyId,
+      appliedTrain,
+      appliedTest,
+      windowMode,
+      windowPreset,
+      initialCapital,
+      feeBps,
+      slippageBps,
+    ]
+  );
 
   useEffect(() => {
     void runWfo();
+    return () => abortRef.current?.abort();
   }, [runWfo]);
 
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const parsedTrain = Math.min(756, Math.max(60, parseInt(trainBarsInput, 10) || 252));
+    const parsedTest = Math.min(252, Math.max(20, parseInt(testBarsInput, 10) || 63));
+    setTrainBarsInput(String(parsedTrain));
+    setTestBarsInput(String(parsedTest));
+    if (parsedTrain !== appliedTrain || parsedTest !== appliedTest) {
+      setAppliedTrain(parsedTrain);
+      setAppliedTest(parsedTest);
+    } else {
+      void runWfo(parsedTrain, parsedTest);
+    }
+  }
+
+  const isDirty =
+    Number(trainBarsInput) !== appliedTrain || Number(testBarsInput) !== appliedTest;
   const currency = result?.currency ?? selectedAsset?.currency ?? "USD";
-  const posFoldRatio = result ? Math.max(0.05, Math.min(0.95, result.summary.positive_oos_folds_pct / 100)) : 0.5;
+  const posFoldRatio = result
+    ? Math.max(0.05, Math.min(0.95, result.summary.positive_oos_folds_pct / 100))
+    : 0.5;
 
   return (
     <div className="space-y-4">
       <section className="surface-panel p-5">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[200px] flex-1 sm:max-w-[240px]">
+        <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[190px] flex-1 sm:max-w-[230px]">
             <label htmlFor="wfo-strategy" className="mb-1.5 block text-[11.5px] font-medium text-muted">
               Strategy to optimize
             </label>
@@ -122,7 +166,7 @@ export function WalkForwardView({
             </select>
           </div>
 
-          <div className="w-[112px]">
+          <div className="w-[104px]">
             <label htmlFor="wfo-train" className="mb-1.5 block text-[11.5px] font-medium text-muted">
               In-sample (bars)
             </label>
@@ -132,13 +176,13 @@ export function WalkForwardView({
               min={60}
               max={756}
               step={21}
-              value={trainBars}
-              onChange={(e) => setTrainBars(Math.max(60, parseInt(e.target.value, 10) || 252))}
-              className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums"
+              value={trainBarsInput}
+              onChange={(e) => setTrainBarsInput(e.target.value)}
+              className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums focus:border-border-strong focus:outline-none"
             />
           </div>
 
-          <div className="w-[112px]">
+          <div className="w-[104px]">
             <label htmlFor="wfo-test" className="mb-1.5 block text-[11.5px] font-medium text-muted">
               Out-of-sample
             </label>
@@ -148,9 +192,20 @@ export function WalkForwardView({
               min={20}
               max={252}
               step={21}
-              value={testBars}
-              onChange={(e) => setTestBars(Math.max(20, parseInt(e.target.value, 10) || 63))}
-              className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums"
+              value={testBarsInput}
+              onChange={(e) => setTestBarsInput(e.target.value)}
+              className="h-9 w-full rounded-[8px] border border-border-subtle bg-canvas px-2.5 text-[12.5px] text-foreground tabular-nums focus:border-border-strong focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-[11.5px] font-medium text-muted">Window mode</span>
+            <SegmentedControl
+              options={WINDOW_MODE_OPTIONS}
+              value={windowMode}
+              onChange={setWindowMode}
+              ariaLabel="Walk-forward window mode"
+              size="sm"
             />
           </div>
 
@@ -165,21 +220,29 @@ export function WalkForwardView({
             />
           </div>
 
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            {isDirty ? (
+              <span className="text-[11px] font-medium text-warn">Unsaved bars</span>
+            ) : null}
             <button
-              type="button"
-              onClick={() => void runWfo()}
+              type="submit"
               disabled={loading}
               aria-busy={loading}
-              className="btn-primary inline-flex h-9 min-w-[152px] items-center justify-center gap-1.5 px-4 text-[12.5px] font-medium"
+              className="btn-primary inline-flex h-9 min-w-[148px] items-center justify-center gap-1.5 px-4 text-[12.5px] font-medium"
             >
-              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5 fill-current" />}
+              {loading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Play className="h-3.5 w-3.5 fill-current" />
+              )}
               <span>{loading ? "Optimizing…" : "Run walk-forward"}</span>
             </button>
           </div>
-        </div>
+        </form>
         <p className="mt-3 border-t border-border-subtle pt-3 text-[12px] text-muted">
-          Rolling grid search fits parameters strictly on each in-sample window, then compounds performance strictly on unseen out-of-sample bars to quantify overfitting decay.
+          {windowMode === "expanding"
+            ? "Expanding anchored grid search fits parameters on all history up to each fold boundary, then compounds unseen out-of-sample bars with cross-fold switch friction."
+            : "Rolling grid search fits parameters strictly on each in-sample window, then compounds unseen out-of-sample bars with cross-fold switch friction to measure overfitting decay."}
         </p>
       </section>
 
@@ -206,14 +269,13 @@ export function WalkForwardView({
         </div>
       ) : result ? (
         <div
-          key={`${result.symbol}-${result.strategy_id}-${result.folds_count}`}
+          key={`${result.symbol}-${result.strategy_id}-${result.folds_count}-${result.window_mode ?? "rolling"}`}
           className={`panel-enter space-y-4 transition-opacity duration-150 ${
             loading ? "opacity-65" : "opacity-100"
           }`}
         >
           {/* Asymmetric OOS Summary Bento */}
           <section className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-            {/* Left Focal OOS Return + Fold Consistency Card */}
             <div className="surface-panel flex flex-col justify-between p-6 lg:col-span-5">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -252,7 +314,6 @@ export function WalkForwardView({
               </div>
             </div>
 
-            {/* Right Unified Hairline Metrics Strip */}
             <div className="surface-panel grid grid-cols-2 divide-x divide-y divide-border-subtle sm:grid-cols-3 sm:divide-y-0 lg:col-span-7">
               <div className="p-5">
                 <div className="text-[12px] text-muted">OOS CAGR</div>
@@ -265,7 +326,11 @@ export function WalkForwardView({
               </div>
               <div className="p-5">
                 <div className="text-[12px] text-muted">OOS Sharpe</div>
-                <div className={`mt-1.5 text-[24px] font-normal tabular-nums ${result.summary.oos_sharpe >= 0.8 ? "text-gain" : "text-foreground"}`}>
+                <div
+                  className={`mt-1.5 text-[24px] font-normal tabular-nums ${
+                    result.summary.oos_sharpe >= 0.8 ? "text-gain" : "text-foreground"
+                  }`}
+                >
                   {formatRatio(result.summary.oos_sharpe)}
                 </div>
                 <div className="mt-1 text-[11.5px] text-muted tabular-nums">
@@ -294,7 +359,8 @@ export function WalkForwardView({
                   <span className="font-mono text-accent">{result.symbol}</span>
                 </h2>
                 <p className="mt-0.5 text-[12px] text-muted tabular-nums">
-                  OOS window {result.oos_start_date} to {result.oos_end_date} across {result.folds_count} rolling folds
+                  OOS window {result.oos_start_date} to {result.oos_end_date} across {result.folds_count}{" "}
+                  {result.window_mode ?? "rolling"} folds
                 </p>
               </div>
             </div>
@@ -436,10 +502,18 @@ export function WalkForwardView({
                           .join(", ")}
                       </td>
                       <td className="px-3 py-2.5 text-right text-secondary">{f.is_sharpe.toFixed(2)}</td>
-                      <td className={`px-3 py-2.5 text-right font-medium ${f.oos_sharpe >= 0 ? "text-gain" : "text-loss"}`}>
+                      <td
+                        className={`px-3 py-2.5 text-right font-medium ${
+                          f.oos_sharpe >= 0 ? "text-gain" : "text-loss"
+                        }`}
+                      >
                         {f.oos_sharpe.toFixed(2)}
                       </td>
-                      <td className={`px-3 py-2.5 text-right font-medium ${f.oos_return_pct >= 0 ? "text-gain" : "text-loss"}`}>
+                      <td
+                        className={`px-3 py-2.5 text-right font-medium ${
+                          f.oos_return_pct >= 0 ? "text-gain" : "text-loss"
+                        }`}
+                      >
                         {formatSignedPct(f.oos_return_pct)}
                       </td>
                       <td className="px-6 py-2.5 text-right text-secondary">
