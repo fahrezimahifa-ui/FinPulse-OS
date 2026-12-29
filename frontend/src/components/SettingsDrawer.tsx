@@ -90,7 +90,7 @@ export function SettingsDrawer({
         onClick={onClose}
         aria-hidden="true"
       />
-      <aside className="panel-enter relative z-10 flex h-full w-full max-w-[440px] flex-col border-l border-border-strong bg-[var(--bg-sidebar)] shadow-2xl">
+      <aside className="drawer-enter-right relative z-10 flex h-full w-full max-w-[440px] flex-col border-l border-border-strong bg-[var(--bg-sidebar)] shadow-2xl">
         <div className="flex items-center justify-between border-b border-border-subtle px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Settings2 className="h-4 w-4 text-accent" strokeWidth={1.75} />

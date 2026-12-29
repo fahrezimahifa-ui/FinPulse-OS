@@ -11,6 +11,7 @@ import {
   MicroTickSparkline,
 } from "./MicroCharts";
 import { MetricHelp } from "./MetricHelp";
+import { AnimatedNumber } from "./MotionPrimitives";
 
 interface KpiRibbonProps {
   metrics: BacktestMetrics | null;
@@ -103,12 +104,14 @@ export const KpiRibbon = React.memo(function KpiRibbon({
             </span>
           </div>
 
-          <div key={`ret-${metricKey}`} className="value-swap mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="text-[34px] font-light leading-none tracking-[-0.035em] text-white tabular-nums sm:text-[40px]">
-              {formatSignedPct(metrics.total_return_pct)}
-            </span>
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <AnimatedNumber
+              value={metrics.total_return_pct}
+              format={(n) => formatSignedPct(n)}
+              className="text-[34px] font-light leading-none tracking-[-0.035em] text-white tabular-nums sm:text-[40px]"
+            />
             <span className="text-[12.5px] text-white/75 tabular-nums">
-              End {formatCompactCurrency(metrics.ending_equity, currency)}
+              End <AnimatedNumber value={metrics.ending_equity} format={(n) => formatCompactCurrency(n, currency)} />
             </span>
           </div>
         </div>
@@ -154,10 +157,12 @@ export const KpiRibbon = React.memo(function KpiRibbon({
                   : ""}
               </span>
             </div>
-            <div key={`cagr-${metricKey}`} className="value-swap mt-1.5 flex items-baseline gap-2.5">
-              <span className="text-[24px] font-normal leading-tight tracking-[-0.025em] text-foreground tabular-nums">
-                {formatSignedPct(metrics.cagr_pct)}
-              </span>
+            <div className="mt-1.5 flex items-baseline gap-2.5">
+              <AnimatedNumber
+                value={metrics.cagr_pct}
+                format={(n) => formatSignedPct(n)}
+                className="text-[24px] font-normal leading-tight tracking-[-0.025em] text-foreground tabular-nums"
+              />
               <span className="text-[12px] text-muted tabular-nums">
                 Sortino {formatRatio(metrics.sortino_ratio)}
               </span>
@@ -186,10 +191,12 @@ export const KpiRibbon = React.memo(function KpiRibbon({
                 B&amp;H {metrics.benchmark_max_drawdown_pct.toFixed(1)}%
               </span>
             </div>
-            <div key={`dd-${metricKey}`} className="value-swap mt-1.5 flex items-baseline gap-2.5">
-              <span className="text-[24px] font-normal leading-tight tracking-[-0.025em] text-foreground tabular-nums">
-                {metrics.max_drawdown_pct.toFixed(2)}%
-              </span>
+            <div className="mt-1.5 flex items-baseline gap-2.5">
+              <AnimatedNumber
+                value={metrics.max_drawdown_pct}
+                format={(n) => `${n.toFixed(2)}%`}
+                className="text-[24px] font-normal leading-tight tracking-[-0.025em] text-foreground tabular-nums"
+              />
               <span className="text-[12px] text-muted tabular-nums">
                 Vol {metrics.annualized_volatility_pct.toFixed(1)}%
                 {metrics.max_drawdown_duration_days !== undefined

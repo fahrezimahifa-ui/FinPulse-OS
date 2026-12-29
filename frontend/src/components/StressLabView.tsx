@@ -6,6 +6,7 @@ import { fetchStressTest, isAbortError } from "@/lib/api";
 import { formatCompactCurrency, formatEquity, formatSignedPct } from "@/lib/format";
 import type { PortfolioWeightingMethod, StressResult, UniverseAsset } from "@/lib/types";
 import { SegmentedControl } from "./SegmentedControl";
+import { AnimatedNumber, KineticSlider } from "./MotionPrimitives";
 
 interface StressLabViewProps {
   universe: UniverseAsset[];
@@ -218,13 +219,13 @@ export function StressLabView({ universe }: StressLabViewProps) {
             </div>
 
             {[
-              { label: "US Equities & ETFs", val: usShock, set: setUsShock, min: -60, max: 40 },
-              { label: "IDX Equities (.JK)", val: idxShock, set: setIdxShock, min: -60, max: 40 },
-              { label: "Crypto Assets", val: cryptoShock, set: setCryptoShock, min: -80, max: 80 },
-              { label: "Gold / Treasuries", val: defensiveShock, set: setDefensiveShock, min: -30, max: 30 },
-              { label: "USD/IDR FX (+ = IDR drops)", val: usdidrShock, set: setUsdidrShock, min: -25, max: 40 },
+              { label: "US Equities & ETFs", val: usShock, set: setUsShock, min: -60, max: 40, color: "#38BDF8" },
+              { label: "IDX Equities (.JK)", val: idxShock, set: setIdxShock, min: -60, max: 40, color: "#38BDF8" },
+              { label: "Crypto Assets", val: cryptoShock, set: setCryptoShock, min: -80, max: 80, color: "#FB7185" },
+              { label: "Gold / Treasuries", val: defensiveShock, set: setDefensiveShock, min: -30, max: 30, color: "#34D399" },
+              { label: "USD/IDR FX (+ = IDR drops)", val: usdidrShock, set: setUsdidrShock, min: -25, max: 40, color: "#F59E0B" },
             ].map((item) => (
-              <div key={item.label} className="space-y-1">
+              <div key={item.label} className="space-y-1.5">
                 <div className="flex items-center justify-between text-[12px]">
                   <span className="text-secondary">{item.label}</span>
                   <span
@@ -235,14 +236,14 @@ export function StressLabView({ universe }: StressLabViewProps) {
                     {formatSignedPct(item.val, 0)}
                   </span>
                 </div>
-                <input
-                  type="range"
+                <KineticSlider
                   min={item.min}
                   max={item.max}
                   step={1}
                   value={item.val}
-                  onChange={(e) => item.set(Number(e.target.value))}
-                  className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-well accent-[#38BDF8]"
+                  onChange={item.set}
+                  fillColor={item.color}
+                  ariaLabel={item.label}
                 />
               </div>
             ))}
@@ -287,7 +288,7 @@ export function StressLabView({ universe }: StressLabViewProps) {
                       shock.portfolio_impact_pct >= 0 ? "text-gain" : "text-loss"
                     }`}
                   >
-                    {formatSignedPct(shock.portfolio_impact_pct, 2)}
+                    <AnimatedNumber value={shock.portfolio_impact_pct} format={(n) => formatSignedPct(n, 2)} durationMs={200} />
                   </div>
                 </div>
                 <div className="p-4">
@@ -297,14 +298,17 @@ export function StressLabView({ universe }: StressLabViewProps) {
                       shock.portfolio_pnl >= 0 ? "text-gain" : "text-loss"
                     }`}
                   >
-                    {shock.portfolio_pnl >= 0 ? "+" : "-"}
-                    {formatEquity(Math.abs(shock.portfolio_pnl), displayCur)}
+                    <AnimatedNumber
+                      value={shock.portfolio_pnl}
+                      format={(n) => `${n >= 0 ? "+" : "-"}${formatEquity(Math.abs(n), displayCur)}`}
+                      durationMs={200}
+                    />
                   </div>
                 </div>
                 <div className="p-4">
                   <div className="text-[11.5px] text-muted">Post-shock equity</div>
                   <div className="mt-1 text-[22px] font-normal text-foreground tabular-nums">
-                    {formatEquity(shock.post_shock_equity, displayCur)}
+                    <AnimatedNumber value={shock.post_shock_equity} format={(n) => formatEquity(n, displayCur)} durationMs={200} />
                   </div>
                 </div>
               </div>

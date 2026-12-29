@@ -92,7 +92,7 @@ export function ResearchBriefDrawer({ open, payload, onClose }: ResearchBriefDra
         onClick={onClose}
         aria-hidden="true"
       />
-      <aside className="panel-enter relative z-10 flex h-full w-full max-w-[520px] flex-col border-l border-border-strong bg-[var(--bg-sidebar)] shadow-2xl">
+      <aside className="drawer-enter-right relative z-10 flex h-full w-full max-w-[520px] flex-col border-l border-border-strong bg-[var(--bg-sidebar)] shadow-2xl">
         <div className="flex items-center justify-between border-b border-border-subtle px-6 py-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <BookOpen className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />

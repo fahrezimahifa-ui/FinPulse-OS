@@ -235,7 +235,7 @@ export function CommandPalette({
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="panel-enter relative z-10 flex max-h-[72vh] w-full max-w-[560px] flex-col overflow-hidden rounded-[12px] border border-border-strong bg-[var(--bg-sidebar)] shadow-2xl">
+      <div className="modal-enter relative z-10 flex max-h-[72vh] w-full max-w-[560px] flex-col overflow-hidden rounded-[12px] border border-border-strong bg-[var(--bg-sidebar)] shadow-2xl">
         <div className="flex items-center gap-3 border-b border-border-subtle px-4 py-3">
           <Search className="h-4 w-4 shrink-0 text-muted" strokeWidth={1.75} />
           <input

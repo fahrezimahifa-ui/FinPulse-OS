@@ -45,7 +45,7 @@ export function ToastHost({ toasts, onDismiss }: ToastHostProps) {
           <div
             key={toast.id}
             role={toast.tone === "error" ? "alert" : "status"}
-            className={`panel-enter pointer-events-auto flex items-start gap-2.5 rounded-[10px] border px-3.5 py-2.5 text-[12.5px] shadow-xl ${toneClass}`}
+            className={`toast-enter pointer-events-auto flex items-start gap-2.5 rounded-[10px] border px-3.5 py-2.5 text-[12.5px] shadow-xl ${toneClass}`}
           >
             <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconClass}`} strokeWidth={1.8} />
             <span className="flex-1 leading-[1.45]">{toast.message}</span>

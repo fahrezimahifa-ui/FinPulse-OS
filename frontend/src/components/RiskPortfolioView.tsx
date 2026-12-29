@@ -89,6 +89,7 @@ function EfficientFrontierSvg({
   curve: FrontierPoint[];
   anchors: FrontierPoint[];
 }) {
+  const [hovered, setHovered] = useState<FrontierPoint | null>(null);
   const allPts = [...curve, ...anchors];
   if (allPts.length < 2) return null;
 
@@ -121,64 +122,89 @@ function EfficientFrontierSvg({
     return "#E2E8F0";
   };
 
+  const tipX = hovered ? Math.min(220, Math.max(10, ((x(hovered.annualized_vol_pct) - padL) / (W - padL - padR)) * 230)) : 0;
+
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-[192px] w-full" role="img" aria-label="Markowitz efficient frontier">
-      {[0, 0.5, 1].map((t) => {
-        const yy = padT + t * (H - padT - padB);
-        const val = maxR - t * (maxR - minR);
-        return (
-          <g key={t}>
-            <line x1={padL} y1={yy} x2={W - padR} y2={yy} stroke="rgba(255,255,255,0.06)" />
-            <text x={padL - 6} y={yy + 3.5} textAnchor="end" fill="#858FA3" fontSize="9.5">
-              {val.toFixed(0)}%
-            </text>
-          </g>
-        );
-      })}
-      {[0, 0.5, 1].map((t) => {
-        const xx = padL + t * (W - padL - padR);
-        const val = minV + t * (maxV - minV);
-        return (
-          <text key={t} x={xx} y={H - 8} textAnchor="middle" fill="#858FA3" fontSize="9.5">
-            {val.toFixed(0)}% vol
-          </text>
-        );
-      })}
-      <path d={pathD} fill="none" stroke="rgba(180,188,203,0.45)" strokeWidth="1.8" strokeDasharray="4 3" />
-      {anchors.map((a) => {
-        const cx = x(a.annualized_vol_pct);
-        const cy = y(a.annualized_return_pct);
-        const isActive = a.label === "Active";
-        return (
-          <g key={a.label}>
-            <circle
-              cx={cx}
-              cy={cy}
-              r={isActive ? 6 : 4.2}
-              fill={anchorColor(a.label)}
-              stroke="#090A0D"
-              strokeWidth="1.5"
-            >
-              <title>
-                {`${a.label}: Return ${a.annualized_return_pct.toFixed(1)}%, Vol ${a.annualized_vol_pct.toFixed(1)}%, Sharpe ${a.sharpe_ratio.toFixed(2)}`}
-              </title>
-            </circle>
-            {isActive || a.label === "Max-Sharpe" || a.label === "Min-Vol" ? (
-              <text
-                x={cx + (cx > W - 85 ? -8 : 8)}
-                y={cy + (isActive ? -6 : 3)}
-                textAnchor={cx > W - 85 ? "end" : "start"}
-                fill={anchorColor(a.label)}
-                fontSize="9.5"
-                fontWeight={isActive ? "600" : "500"}
-              >
-                {a.label}
+    <div className="relative" onMouseLeave={() => setHovered(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-[192px] w-full select-none" role="img" aria-label="Markowitz efficient frontier">
+        {[0, 0.5, 1].map((t) => {
+          const yy = padT + t * (H - padT - padB);
+          const val = maxR - t * (maxR - minR);
+          return (
+            <g key={t}>
+              <line x1={padL} y1={yy} x2={W - padR} y2={yy} stroke="rgba(255,255,255,0.06)" />
+              <text x={padL - 6} y={yy + 3.5} textAnchor="end" fill="#858FA3" fontSize="9.5" className="tabular-nums">
+                {val.toFixed(0)}%
               </text>
-            ) : null}
-          </g>
-        );
-      })}
-    </svg>
+            </g>
+          );
+        })}
+        {[0, 0.5, 1].map((t) => {
+          const xx = padL + t * (W - padL - padR);
+          const val = minV + t * (maxV - minV);
+          return (
+            <text key={t} x={xx} y={H - 8} textAnchor="middle" fill="#858FA3" fontSize="9.5" className="tabular-nums">
+              {val.toFixed(0)}% vol
+            </text>
+          );
+        })}
+        <path className="chart-line-draw" d={pathD} fill="none" stroke="rgba(180,188,203,0.45)" strokeWidth="1.8" strokeDasharray="4 3" />
+        {anchors.map((a, idx) => {
+          const cx = x(a.annualized_vol_pct);
+          const cy = y(a.annualized_return_pct);
+          const isActive = a.label === "Active";
+          const isH = hovered?.label === a.label;
+          const dimmed = hovered !== null && !isH;
+          return (
+            <g
+              key={a.label}
+              onMouseEnter={() => setHovered(a)}
+              style={{ cursor: "pointer", opacity: dimmed ? 0.42 : 1, transition: "opacity 130ms ease" }}
+            >
+              <circle cx={cx} cy={cy} r={12} fill="transparent" />
+              <circle
+                className="chart-dot-pop"
+                style={{ ["--i" as string]: idx }}
+                cx={cx}
+                cy={cy}
+                r={isH ? 7.2 : isActive ? 6 : 4.2}
+                fill={anchorColor(a.label)}
+                stroke="#090A0D"
+                strokeWidth="1.5"
+              />
+              {isActive || a.label === "Max-Sharpe" || a.label === "Min-Vol" ? (
+                <text
+                  x={cx + (cx > W - 85 ? -8 : 8)}
+                  y={cy + (isActive ? -6 : 3)}
+                  textAnchor={cx > W - 85 ? "end" : "start"}
+                  fill={anchorColor(a.label)}
+                  fontSize="9.5"
+                  fontWeight={isActive ? "600" : "500"}
+                >
+                  {a.label}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+      </svg>
+      {hovered && (
+        <div
+          className="chart-tooltip-glide pointer-events-none absolute left-2 top-1 z-10 min-w-[164px] rounded-[9px] border border-border-strong bg-elevated/95 px-2.5 py-1.5 text-[11px] shadow-xl backdrop-blur-xs tabular-nums"
+          style={{ transform: `translate3d(${tipX}px, 0, 0)` }}
+        >
+          <div className="font-medium text-foreground">{hovered.label}</div>
+          <div className="mt-0.5 flex justify-between gap-3 text-secondary">
+            <span>Return / Vol</span>
+            <span className="text-foreground">{hovered.annualized_return_pct.toFixed(1)}% / {hovered.annualized_vol_pct.toFixed(1)}%</span>
+          </div>
+          <div className="flex justify-between gap-3 text-secondary">
+            <span>Sharpe</span>
+            <span className="font-medium text-accent">{hovered.sharpe_ratio.toFixed(2)}</span>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

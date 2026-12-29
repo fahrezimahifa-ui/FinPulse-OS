@@ -48,6 +48,7 @@ import type {
 import { BottomAnalyticsTabs } from "./BottomAnalyticsTabs";
 import { CommandPalette } from "./CommandPalette";
 import { KpiRibbon } from "./KpiRibbon";
+import { useSlidingNavIndicator } from "./MotionPrimitives";
 import { type BriefRequestPayload, ResearchBriefDrawer } from "./ResearchBriefDrawer";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { type DatePreset, type OverlayConfig, StrategyControlBar } from "./StrategyControlBar";
@@ -230,6 +231,11 @@ export function TerminalWorkspace() {
     portfolio: true,
     lakehouse: true,
   });
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const navIndicator = useSlidingNavIndicator(
+    desktopNavRef,
+    `${mode}-${collapsed}-${openGroups.research}-${openGroups.portfolio}-${openGroups.lakehouse}`
+  );
 
   // Grounded Research Brief Drawer
   const [briefPayload, setBriefPayload] = useState<BriefRequestPayload | null>(null);
@@ -667,12 +673,13 @@ export function TerminalWorkspace() {
         key={item.id}
         type="button"
         data-mode={item.id}
+        data-nav-active={!isMobile && isActive ? "true" : undefined}
         title={isCompact ? item.label : undefined}
         onMouseEnter={() => preloadMode(item.id)}
         onFocus={() => preloadMode(item.id)}
         onClick={() => handleModeChange(item.id)}
         aria-current={isActive ? "page" : undefined}
-        className={`tap-press group flex w-full items-center rounded-[8px] text-[13px] cursor-pointer ${
+        className={`tap-press group relative z-10 flex w-full items-center rounded-[8px] text-[13px] cursor-pointer ${
           isMobile ? "min-h-[42px]" : "h-8.5"
         } ${
           isCompact
@@ -682,7 +689,9 @@ export function TerminalWorkspace() {
             : "gap-2.5 px-2.5"
         } ${
           isActive
-            ? "bg-elevated text-foreground font-medium ring-1 ring-white/[0.08]"
+            ? isMobile
+              ? "bg-elevated text-foreground font-medium ring-1 ring-white/[0.08]"
+              : "text-foreground font-medium"
             : "text-secondary font-normal hover:bg-white/[0.04] hover:text-foreground"
         }`}
       >
@@ -751,11 +760,24 @@ export function TerminalWorkspace() {
         )}
 
         <nav
+          ref={!isMobile ? desktopNavRef : undefined}
           aria-label="Research modules"
-          className={`shrink-0 border-b border-border-subtle ${
-            isCompact ? "px-2.5 pb-3 pt-1 space-y-2" : "px-3 pb-3 pt-1 space-y-2.5"
+          className={`relative flex shrink-0 flex-col border-b border-border-subtle ${
+            isCompact ? "px-2.5 pb-3 pt-1 gap-2" : "px-3 pb-3 pt-1 gap-2.5"
           }`}
         >
+          {!isMobile && navIndicator.height > 0 && (
+            <span
+              aria-hidden="true"
+              data-ready={navIndicator.ready ? "true" : "false"}
+              className="nav-indicator pointer-events-none absolute top-0 left-0 z-0 rounded-[8px] bg-elevated ring-1 ring-white/[0.08]"
+              style={{
+                width: `${navIndicator.width}px`,
+                height: `${navIndicator.height}px`,
+                transform: `translate3d(${navIndicator.left}px, ${navIndicator.top}px, 0)`,
+              }}
+            />
+          )}
           <div>{renderNavItem(BACKTEST_ITEM, isMobile, false)}</div>
 
           {NAV_GROUPS.map((group) => {

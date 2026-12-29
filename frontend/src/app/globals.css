@@ -35,10 +35,12 @@
   --radius-control: 8px;
   --radius-tag: 6px;
 
-  /* Calm-Product Motion Budget */
-  --motion-fast: 140ms;
-  --motion-base: 190ms;
-  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Snappy Frontier Kinetic Motion Budget (faster than Farhad ref, zero CLS) */
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-chart: 310ms;
+  --motion-ease: cubic-bezier(0.2, 0.85, 0.25, 1);
+  --motion-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
@@ -180,6 +182,48 @@ body {
   background: rgba(255, 255, 255, 0.26);
 }
 
+/* Custom Kinetic Dark Range Slider */
+input[type="range"].kinetic-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  outline: none;
+}
+
+input[type="range"].kinetic-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: var(--range-fill, #38BDF8);
+  border: 2.5px solid #0E1015;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.16);
+  cursor: grab;
+  transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 130ms ease;
+}
+
+input[type="range"].kinetic-range:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 0 4px rgba(56, 189, 248, 0.2);
+}
+
+input[type="range"].kinetic-range:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.24);
+}
+
+input[type="range"].kinetic-range::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: var(--range-fill, #38BDF8);
+  border: 2.5px solid #0E1015;
+  cursor: grab;
+  transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* Calm-Product Motion Kit (strictly reduced-motion gated) */
 .collapse-grid {
   display: grid;
@@ -197,67 +241,109 @@ body {
 
 @media (prefers-reduced-motion: no-preference) {
   .view-enter {
-    animation: fade-rise var(--motion-base) var(--motion-ease) both;
+    animation: fade-rise var(--motion-base) var(--motion-spring) both;
   }
 
   .panel-enter {
-    animation: fade-rise-sm 165ms var(--motion-ease) both;
+    animation: fade-rise-sm 155ms var(--motion-spring) both;
+  }
+
+  .modal-enter {
+    animation: modal-pop 175ms var(--motion-spring) both;
+  }
+
+  .popover-enter {
+    animation: popover-drop 135ms var(--motion-spring) both;
+  }
+
+  .drawer-enter-right {
+    animation: slide-in-right 200ms var(--motion-spring) both;
+  }
+
+  .toast-enter {
+    animation: toast-rise 185ms var(--motion-spring) both;
   }
 
   .value-swap {
-    animation: value-pop 185ms var(--motion-ease) both;
+    animation: value-pop 170ms var(--motion-spring) both;
   }
 
   .icon-pop {
-    animation: icon-scale-in 165ms var(--motion-ease) both;
+    animation: icon-scale-in 150ms var(--motion-spring) both;
   }
 
   .drawer-enter {
-    animation: slide-in-left 190ms var(--motion-ease) both;
+    animation: slide-in-left 190ms var(--motion-spring) both;
   }
 
   .backdrop-enter {
-    animation: fade-in 150ms ease both;
+    animation: fade-in 140ms ease both;
+  }
+
+  .nav-indicator[data-ready="true"] {
+    transition:
+      transform 190ms var(--motion-spring),
+      width 190ms var(--motion-spring),
+      height 190ms var(--motion-spring),
+      opacity 140ms ease;
+  }
+
+  .chart-tooltip-glide {
+    transition:
+      transform 130ms var(--motion-spring),
+      opacity 110ms ease-out;
+  }
+
+  .chart-line-draw {
+    animation: line-wipe-x 340ms var(--motion-spring) both;
+  }
+
+  .chart-dot-pop {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: dot-pop 200ms var(--motion-spring) both;
+    animation-delay: min(calc(var(--i, 0) * 18ms), 140ms);
+    transition: r 130ms var(--motion-spring), opacity 130ms ease;
   }
 
   .collapse-grid {
     transition:
-      grid-template-rows 190ms var(--motion-ease),
-      opacity 160ms var(--motion-ease);
+      grid-template-rows 185ms var(--motion-spring),
+      opacity 150ms var(--motion-ease);
   }
 
   .sidebar-rail {
-    transition: width 190ms var(--motion-ease);
+    transition: width 190ms var(--motion-spring);
   }
 
   .chevron-rot {
-    transition: transform 180ms var(--motion-ease);
+    transition: transform 170ms var(--motion-spring);
   }
 
   .seg-pill[data-ready="true"] {
     transition:
-      transform var(--motion-base) var(--motion-ease),
-      width var(--motion-base) var(--motion-ease);
+      transform var(--motion-base) var(--motion-spring),
+      width var(--motion-base) var(--motion-spring);
   }
 
   .micro-bar {
     transition:
-      height 220ms var(--motion-ease),
-      background-color 180ms var(--motion-ease),
-      opacity 180ms var(--motion-ease);
+      height 210ms var(--motion-spring),
+      background-color 160ms var(--motion-ease),
+      opacity 160ms var(--motion-ease);
   }
 
   .micro-dot {
     transition:
-      background-color 180ms var(--motion-ease),
-      opacity 180ms var(--motion-ease),
-      transform 180ms var(--motion-ease);
+      background-color 160ms var(--motion-ease),
+      opacity 160ms var(--motion-ease),
+      transform 140ms var(--motion-spring);
   }
 
   .hatch-seg {
     transition:
-      width 260ms var(--motion-ease),
-      x 260ms var(--motion-ease);
+      width 240ms var(--motion-spring),
+      x 240ms var(--motion-spring);
   }
 
   .interactive-row {
@@ -266,11 +352,20 @@ body {
       color var(--motion-fast) var(--motion-ease);
   }
 
+  input,
+  select,
+  textarea {
+    transition:
+      border-color var(--motion-fast) var(--motion-ease),
+      box-shadow var(--motion-fast) var(--motion-ease),
+      background-color var(--motion-fast) var(--motion-ease);
+  }
+
   .btn-primary,
   .btn-secondary,
   .tap-press {
     transition:
-      transform var(--motion-fast) var(--motion-ease),
+      transform var(--motion-fast) var(--motion-spring),
       background-color var(--motion-fast) var(--motion-ease),
       border-color var(--motion-fast) var(--motion-ease),
       color var(--motion-fast) var(--motion-ease),
@@ -281,7 +376,7 @@ body {
   .btn-primary:active:not(:disabled),
   .btn-secondary:active:not(:disabled),
   .tap-press:active:not(:disabled) {
-    transform: scale(0.975);
+    transform: scale(0.972);
   }
 
   .skeleton {
@@ -360,6 +455,70 @@ body {
   to {
     opacity: 1;
     transform: translateX(0);
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0.4;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.965) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes popover-drop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes toast-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes line-wipe-x {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes dot-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
