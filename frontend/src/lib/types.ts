@@ -79,16 +79,28 @@ export interface BacktestMetrics {
   total_fees_paid: number;
   ending_equity: number;
   benchmark_ending_equity: number;
+  regime_gated_bars?: number;
+  stop_exits?: number;
 }
 
 export interface EquityPoint {
   date: string;
+  open?: number;
+  high?: number;
+  low?: number;
   close: number;
   strategy_equity: number;
   benchmark_equity: number;
+  compare_equity?: number | null;
   strategy_drawdown_pct: number;
   benchmark_drawdown_pct: number;
   position: number;
+  sma_fast?: number | null;
+  sma_slow?: number | null;
+  bb_upper?: number | null;
+  bb_mid?: number | null;
+  bb_lower?: number | null;
+  causal_stress_prob?: number | null;
 }
 
 export interface MonthlyReturnRow {
@@ -100,6 +112,7 @@ export interface MonthlyReturnRow {
 export interface TradeRecord {
   trade_id: number;
   status: "CLOSED" | "OPEN";
+  side?: "LONG" | "SHORT";
   entry_date: string;
   exit_date: string;
   entry_price: number;
@@ -112,14 +125,32 @@ export interface TradeRecord {
   exit_reason: string;
 }
 
+export interface BacktestOverlaySettings {
+  regime_gate_enabled: boolean;
+  regime_stress_threshold: number;
+  regime_defensive_weight: number;
+  vol_target_pct: number | null;
+  stop_loss_pct: number | null;
+  trailing_stop_pct: number | null;
+  allow_short: boolean;
+}
+
 export interface BacktestResult {
   symbol: string;
+  benchmark_symbol?: string;
   asset_name: string;
   asset_class: string;
   currency: string;
   annualization_days: number;
   strategy_id: string;
   params: Record<string, number>;
+  overlays?: BacktestOverlaySettings;
+  compare_summary?: {
+    strategy_id: string;
+    total_return_pct: number;
+    sharpe_ratio: number;
+    max_drawdown_pct: number;
+  };
   initial_capital: number;
   fee_bps: number;
   slippage_bps: number;
@@ -184,6 +215,15 @@ export interface BacktestPayload {
   fee_bps: number;
   slippage_bps: number;
   risk_free_rate_pct?: number;
+  regime_gate_enabled?: boolean;
+  regime_stress_threshold?: number;
+  regime_defensive_weight?: number;
+  vol_target_pct?: number | null;
+  stop_loss_pct?: number | null;
+  trailing_stop_pct?: number | null;
+  allow_short?: boolean;
+  benchmark_symbol?: string | null;
+  compare_strategy_id?: string | null;
 }
 
 /* Phase 2: VaR/CVaR & Portfolio Risk */
@@ -236,12 +276,33 @@ export interface PortfolioAllocation {
   standalone_var_95_pct: number;
 }
 
+export type PortfolioWeightingMethod =
+  | "equal"
+  | "inverse_vol"
+  | "erc"
+  | "hrp"
+  | "min_vol"
+  | "max_sharpe"
+  | "custom";
+
+export interface FrontierPoint {
+  label?: string;
+  annualized_vol_pct: number;
+  annualized_return_pct: number;
+  sharpe_ratio: number;
+}
+
 export interface PortfolioRiskResult {
   symbols: string[];
   weighting: string;
+  base_currency?: string;
+  calendar_mode?: string;
   start_date: string;
   end_date: string;
   overlapping_days: number;
+  inner_overlap_days?: number;
+  days_recovered?: number;
+  fx_drag_pct?: number | null;
   initial_capital: number;
   ending_equity: number;
   cagr_pct: number;
@@ -253,6 +314,93 @@ export interface PortfolioRiskResult {
   allocations: PortfolioAllocation[];
   correlation_matrix: Array<{ symbol: string; values: Record<string, number> }>;
   equity_curve: Array<{ date: string; portfolio_equity: number; drawdown_pct: number }>;
+  rolling_metrics?: Array<{ date: string; rolling_vol_pct: number; rolling_sharpe: number }>;
+  efficient_frontier?: {
+    curve: FrontierPoint[];
+    anchors: FrontierPoint[];
+  };
+}
+
+export interface StressResult {
+  symbols: string[];
+  weighting: string;
+  base_currency: string;
+  initial_capital: number;
+  historical_episodes: Array<{
+    id: string;
+    name: string;
+    description: string;
+    start_date: string;
+    end_date: string;
+    trading_days: number;
+    portfolio_return_pct: number;
+    portfolio_pnl: number;
+    max_drawdown_pct: number;
+    worst_asset: string;
+    worst_asset_return_pct: number;
+  }>;
+  hypothetical_shock: {
+    inputs: {
+      us_shock_pct: number;
+      idx_shock_pct: number;
+      crypto_shock_pct: number;
+      defensive_shock_pct: number;
+      usdidr_shock_pct: number;
+    };
+    portfolio_impact_pct: number;
+    portfolio_pnl: number;
+    post_shock_equity: number;
+    asset_impacts: Array<{
+      symbol: string;
+      bucket: string;
+      weight_pct: number;
+      applied_shock_pct: number;
+      pnl_contribution_pct: number;
+      pnl_amount: number;
+    }>;
+  };
+}
+
+export interface RotationResult {
+  symbols: string[];
+  factor: string;
+  top_k: number;
+  rebalance_days: number;
+  trend_filter_200d: boolean;
+  base_currency: string;
+  start_date: string;
+  end_date: string;
+  bars_count: number;
+  rebalances_count: number;
+  metrics: BacktestMetrics;
+  equity_curve: Array<{
+    date: string;
+    strategy_equity: number;
+    benchmark_equity: number;
+    drawdown_pct: number;
+    exposure_pct: number;
+  }>;
+  monthly_returns: MonthlyReturnRow[];
+  rebalance_log: Array<{
+    date: string;
+    equity_at_rebalance: number;
+    cash_weight_pct: number;
+    holdings: Array<{ symbol: string; weight_pct: number }>;
+  }>;
+  latest_signal: Array<{
+    symbol: string;
+    score: number;
+    above_200d: boolean;
+    target_weight_pct: number;
+  }>;
+}
+
+export interface BriefResult {
+  mode: "deterministic_local" | "gemini_live";
+  title: string;
+  sections: Array<{ heading: string; body: string }>;
+  markdown: string;
+  fallback_note?: string;
 }
 
 /* Phase 3: Walk-Forward Optimization */

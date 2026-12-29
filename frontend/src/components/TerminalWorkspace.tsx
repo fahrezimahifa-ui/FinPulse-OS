@@ -2,17 +2,20 @@
 
 import {
   AlertCircle,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Database,
+  Flame,
   GitBranch,
   Layers,
   LineChart as LineChartIcon,
   Menu,
   RefreshCw,
+  Repeat2,
   ShieldAlert,
   TrendingDown,
   TrendingUp,
@@ -42,16 +45,16 @@ import type {
 } from "@/lib/types";
 import { BottomAnalyticsTabs } from "./BottomAnalyticsTabs";
 import { KpiRibbon } from "./KpiRibbon";
-import { type DatePreset, StrategyControlBar } from "./StrategyControlBar";
+import { type BriefRequestPayload, ResearchBriefDrawer } from "./ResearchBriefDrawer";
+import { type DatePreset, type OverlayConfig, StrategyControlBar } from "./StrategyControlBar";
 import { WatchlistRail } from "./WatchlistRail";
 
 function ChartLoadingSkeleton() {
   return (
-    <section className="surface-panel min-h-[548px] p-6" aria-busy="true">
+    <section className="surface-panel min-h-[526px] p-6" aria-busy="true">
       <div className="skeleton h-5 w-56 rounded-[6px]" />
       <div className="skeleton mt-1.5 h-4 w-72 rounded-[4px]" />
-      <div className="skeleton mt-4 h-[300px] rounded-[10px]" />
-      <div className="skeleton mt-5 h-[116px] rounded-[10px]" />
+      <div className="skeleton mt-4 h-[416px] rounded-[10px]" />
     </section>
   );
 }
@@ -67,17 +70,28 @@ function ModeLoadingSkeleton() {
 
 const loadPerfCharts = () => import("./PerformanceCharts").then((m) => m.PerformanceCharts);
 const loadRiskView = () => import("./RiskPortfolioView").then((m) => m.RiskPortfolioView);
+const loadStressView = () => import("./StressLabView").then((m) => m.StressLabView);
+const loadRotationView = () => import("./RotationView").then((m) => m.RotationView);
 const loadWfoView = () => import("./WalkForwardView").then((m) => m.WalkForwardView);
 const loadRegimeView = () => import("./RegimeView").then((m) => m.RegimeView);
 const loadDbtView = () => import("./DbtMartsView").then((m) => m.DbtMartsView);
 
 const PerformanceCharts = dynamic(loadPerfCharts, { ssr: false, loading: ChartLoadingSkeleton });
 const RiskPortfolioView = dynamic(loadRiskView, { loading: ModeLoadingSkeleton });
+const StressLabView = dynamic(loadStressView, { loading: ModeLoadingSkeleton });
+const RotationView = dynamic(loadRotationView, { ssr: false, loading: ModeLoadingSkeleton });
 const WalkForwardView = dynamic(loadWfoView, { loading: ModeLoadingSkeleton });
 const RegimeView = dynamic(loadRegimeView, { loading: ModeLoadingSkeleton });
 const DbtMartsView = dynamic(loadDbtView, { loading: ModeLoadingSkeleton });
 
-type ResearchMode = "backtest" | "risk" | "walk_forward" | "regimes" | "dbt_marts";
+type ResearchMode =
+  | "backtest"
+  | "walk_forward"
+  | "regimes"
+  | "risk"
+  | "stress"
+  | "rotation"
+  | "dbt_marts";
 
 interface ModeNavItem {
   id: ResearchMode;
@@ -94,29 +108,48 @@ const BACKTEST_ITEM: ModeNavItem = {
 };
 
 const NAV_GROUPS: Array<{
-  id: "quant" | "lakehouse";
+  id: "research" | "portfolio" | "lakehouse";
   title: string;
   items: ModeNavItem[];
 }> = [
   {
-    id: "quant",
-    title: "Quantitative",
+    id: "research",
+    title: "Research",
     items: [
-      { id: "walk_forward", label: "Walk-forward", section: "Quantitative", icon: GitBranch },
-      { id: "regimes", label: "HMM regimes", section: "Quantitative", icon: Layers },
+      { id: "walk_forward", label: "Walk-forward", section: "Research", icon: GitBranch },
+      { id: "regimes", label: "HMM regimes", section: "Research", icon: Layers },
+    ],
+  },
+  {
+    id: "portfolio",
+    title: "Portfolio",
+    items: [
+      { id: "risk", label: "Risk & optimizer", section: "Portfolio", icon: ShieldAlert },
+      { id: "stress", label: "Stress lab", section: "Portfolio", icon: Flame },
+      { id: "rotation", label: "Asset rotation", section: "Portfolio", icon: Repeat2 },
     ],
   },
   {
     id: "lakehouse",
     title: "Lakehouse",
-    items: [
-      { id: "risk", label: "Risk & portfolio", section: "Lakehouse", icon: ShieldAlert },
-      { id: "dbt_marts", label: "dbt Gold marts", section: "Lakehouse", icon: Database },
-    ],
+    items: [{ id: "dbt_marts", label: "dbt Gold marts", section: "Lakehouse", icon: Database }],
   },
 ];
 
 const ALL_MODES: ModeNavItem[] = [BACKTEST_ITEM, ...NAV_GROUPS.flatMap((g) => g.items)];
+
+const DEFAULT_OVERLAYS: OverlayConfig = {
+  regimeGateEnabled: false,
+  regimeStressThreshold: 0.6,
+  regimeDefensiveWeight: 0.0,
+  volTargetPct: "",
+  stopLossPct: "",
+  trailingStopPct: "",
+  riskFreeRatePct: "0",
+  allowShort: false,
+  benchmarkSymbol: "SAME",
+  compareStrategyId: "NONE",
+};
 
 function BrandMark() {
   return (
@@ -143,6 +176,11 @@ function defaultParamsFor(strategy?: StrategyDefinition): Record<string, number>
   return map;
 }
 
+function parseOptionalPositive(val: string): number | null {
+  const n = parseFloat(val);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export function TerminalWorkspace() {
   const [mode, setMode] = useState<ResearchMode>("backtest");
   const [universe, setUniverse] = useState<UniverseAsset[]>([]);
@@ -163,6 +201,7 @@ export function TerminalWorkspace() {
   const [initialCapital, setInitialCapital] = useState(100_000);
   const [feeBps, setFeeBps] = useState(10);
   const [slippageBps, setSlippageBps] = useState(5);
+  const [overlays, setOverlays] = useState<OverlayConfig>(DEFAULT_OVERLAYS);
 
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [running, setRunning] = useState(false);
@@ -173,10 +212,14 @@ export function TerminalWorkspace() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [openGroups, setOpenGroups] = useState<Record<"quant" | "lakehouse", boolean>>({
-    quant: true,
+  const [openGroups, setOpenGroups] = useState<Record<"research" | "portfolio" | "lakehouse", boolean>>({
+    research: true,
+    portfolio: true,
     lakehouse: true,
   });
+
+  // Grounded Research Brief Drawer
+  const [briefPayload, setBriefPayload] = useState<BriefRequestPayload | null>(null);
 
   const initializedRef = useRef(false);
   const backtestAbortRef = useRef<AbortController | null>(null);
@@ -193,8 +236,15 @@ export function TerminalWorkspace() {
     for (const [k, v] of Object.entries(params)) {
       if (result.params[k] !== v) return true;
     }
+    if (result.overlays) {
+      if (result.overlays.regime_gate_enabled !== overlays.regimeGateEnabled) return true;
+      if (result.overlays.allow_short !== overlays.allowShort) return true;
+      if ((result.overlays.vol_target_pct ?? null) !== parseOptionalPositive(overlays.volTargetPct)) return true;
+      if ((result.overlays.stop_loss_pct ?? null) !== parseOptionalPositive(overlays.stopLossPct)) return true;
+      if ((result.overlays.trailing_stop_pct ?? null) !== parseOptionalPositive(overlays.trailingStopPct)) return true;
+    }
     return false;
-  }, [result, initialCapital, feeBps, slippageBps, params]);
+  }, [result, initialCapital, feeBps, slippageBps, params, overlays]);
 
   const activeNav = ALL_MODES.find((m) => m.id === mode) ?? BACKTEST_ITEM;
 
@@ -205,11 +255,13 @@ export function TerminalWorkspace() {
       params?: Record<string, number>;
       preset?: DatePreset;
       latestDate?: string | null;
+      overlays?: OverlayConfig;
     }) => {
       const sym = overrides?.symbol ?? selectedSymbol;
       const strat = overrides?.strategyId ?? strategyId;
       const p = overrides?.params ?? params;
       const preset = overrides?.preset ?? datePreset;
+      const ov = overrides?.overlays ?? overlays;
       const latestDt =
         overrides?.latestDate !== undefined
           ? overrides.latestDate
@@ -233,6 +285,16 @@ export function TerminalWorkspace() {
             initial_capital: initialCapital,
             fee_bps: feeBps,
             slippage_bps: slippageBps,
+            risk_free_rate_pct: Math.max(0, parseFloat(ov.riskFreeRatePct) || 0),
+            regime_gate_enabled: ov.regimeGateEnabled,
+            regime_stress_threshold: ov.regimeStressThreshold,
+            regime_defensive_weight: ov.regimeDefensiveWeight,
+            vol_target_pct: parseOptionalPositive(ov.volTargetPct),
+            stop_loss_pct: parseOptionalPositive(ov.stopLossPct),
+            trailing_stop_pct: parseOptionalPositive(ov.trailingStopPct),
+            allow_short: ov.allowShort,
+            benchmark_symbol: ov.benchmarkSymbol !== "SAME" ? ov.benchmarkSymbol : null,
+            compare_strategy_id: ov.compareStrategyId !== "NONE" ? ov.compareStrategyId : null,
           },
           controller.signal
         );
@@ -245,7 +307,7 @@ export function TerminalWorkspace() {
         if (!controller.signal.aborted) setRunning(false);
       }
     },
-    [selectedSymbol, strategyId, params, datePreset, initialCapital, feeBps, slippageBps, universe]
+    [selectedSymbol, strategyId, params, datePreset, overlays, initialCapital, feeBps, slippageBps, universe]
   );
 
   const loadBootstrap = useCallback(async () => {
@@ -467,6 +529,8 @@ export function TerminalWorkspace() {
 
   const preloadMode = useCallback((nextMode: ResearchMode) => {
     if (nextMode === "risk") void loadRiskView();
+    else if (nextMode === "stress") void loadStressView();
+    else if (nextMode === "rotation") void loadRotationView();
     else if (nextMode === "walk_forward") void loadWfoView();
     else if (nextMode === "regimes") void loadRegimeView();
     else if (nextMode === "dbt_marts") void loadDbtView();
@@ -516,7 +580,6 @@ export function TerminalWorkspace() {
     const isCompact = collapsed && !isMobile;
     return (
       <div className="flex h-full flex-col bg-[var(--bg-sidebar)]">
-        {/* Brand Row + Collapse Toggle */}
         <div
           className={`flex h-14 shrink-0 items-center ${
             isCompact ? "justify-center px-2" : "justify-between px-4"
@@ -566,11 +629,10 @@ export function TerminalWorkspace() {
           </div>
         )}
 
-        {/* Grouped Tree-Indented Research Modules */}
         <nav
           aria-label="Research modules"
           className={`shrink-0 border-b border-border-subtle ${
-            isCompact ? "px-2.5 pb-3 pt-1 space-y-2" : "px-3 pb-3 pt-1 space-y-3"
+            isCompact ? "px-2.5 pb-3 pt-1 space-y-2" : "px-3 pb-3 pt-1 space-y-2.5"
           }`}
         >
           <div>{renderNavItem(BACKTEST_ITEM, isMobile, false)}</div>
@@ -612,7 +674,6 @@ export function TerminalWorkspace() {
           })}
         </nav>
 
-        {/* Integrated Market Watchlist (when expanded) */}
         {!isCompact ? (
           <WatchlistRail
             assets={universe}
@@ -640,7 +701,6 @@ export function TerminalWorkspace() {
 
   return (
     <div className="flex min-h-screen w-full overflow-x-clip bg-canvas text-foreground">
-      {/* Desktop Full-Height Rail Column + Viewport-Sticky Nested Scroll Sidebar */}
       <div
         className={`sidebar-rail hidden shrink-0 self-stretch border-r border-border-subtle bg-[var(--bg-sidebar)] lg:block ${
           collapsed ? "w-[68px]" : "w-[256px]"
@@ -651,7 +711,6 @@ export function TerminalWorkspace() {
         </aside>
       </div>
 
-      {/* Mobile & Tablet Drawer */}
       {mobileRailOpen ? (
         <div
           className="fixed inset-0 z-50 flex lg:hidden"
@@ -670,9 +729,7 @@ export function TerminalWorkspace() {
         </div>
       ) : null}
 
-      {/* Main Content Shell */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Crisp Single-Line 56px Sticky Top Header (zero wrapping on Tablet/Phone) */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border-subtle bg-canvas/90 px-4 backdrop-blur-md sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -721,7 +778,7 @@ export function TerminalWorkspace() {
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2.5">
             {lakehouse ? (
               <div
                 title={`DuckDB lakehouse updated through ${lakehouse.tables.latest_date ?? "n/a"}`}
@@ -732,6 +789,28 @@ export function TerminalWorkspace() {
                   {lakehouse.tables.clean_daily_prices.toLocaleString()} DuckDB bars
                 </span>
               </div>
+            ) : null}
+
+            {mode === "backtest" && result ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setBriefPayload({
+                    context_type: "backtest",
+                    title: `${result.symbol} ${strategies.find((s) => s.id === result.strategy_id)?.name ?? result.strategy_id}`,
+                    symbol: result.symbol,
+                    currency: result.currency,
+                    start_date: result.start_date,
+                    end_date: result.end_date,
+                    metrics: { ...result.metrics },
+                  })
+                }
+                aria-label="Open grounded research brief"
+                className="btn-secondary inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[12px] font-medium"
+              >
+                <BookOpen className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={1.75} />
+                <span className="hidden sm:inline">Brief</span>
+              </button>
             ) : null}
 
             <button
@@ -752,7 +831,6 @@ export function TerminalWorkspace() {
           </div>
         </header>
 
-        {/* Main Research Canvas */}
         <main key={mode} className="view-enter mx-auto w-full max-w-[1320px] flex-1 space-y-4 px-4 py-6 sm:px-6">
           {ingestBanner ? (
             <div className="panel-enter flex items-center justify-between gap-3 rounded-[10px] bg-gain/12 px-4 py-2.5 text-[12.5px] text-gain">
@@ -807,6 +885,8 @@ export function TerminalWorkspace() {
                 onFeeBpsChange={setFeeBps}
                 slippageBps={slippageBps}
                 onSlippageBpsChange={setSlippageBps}
+                overlays={overlays}
+                onOverlaysChange={setOverlays}
                 onRun={() => void executeBacktest()}
                 running={running}
                 isDirty={isBacktestDirty}
@@ -850,6 +930,19 @@ export function TerminalWorkspace() {
               selectedAsset={selectedAsset}
               universe={universe}
               datePreset={datePreset}
+              onOpenBrief={setBriefPayload}
+            />
+          ) : null}
+
+          {mode === "stress" ? <StressLabView universe={universe} /> : null}
+
+          {mode === "rotation" ? (
+            <RotationView
+              universe={universe}
+              feeBps={feeBps}
+              slippageBps={slippageBps}
+              initialCapital={initialCapital}
+              onOpenBrief={setBriefPayload}
             />
           ) : null}
 
@@ -875,6 +968,12 @@ export function TerminalWorkspace() {
           ) : null}
         </main>
       </div>
+
+      <ResearchBriefDrawer
+        open={Boolean(briefPayload)}
+        payload={briefPayload}
+        onClose={() => setBriefPayload(null)}
+      />
     </div>
   );
 }

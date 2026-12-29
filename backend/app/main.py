@@ -16,7 +16,7 @@ _REPO_ROOT = str(Path(__file__).resolve().parents[2])
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from app.routers import analytics, backtest, market
+from app.routers import analytics, backtest, brief, market
 from app.security import SecurityHeadersAndBodyLimitMiddleware
 
 logger = logging.getLogger("finpulse.api")
@@ -65,6 +65,7 @@ async def _unhandled_exception_handler(_request: Request, exc: Exception) -> JSO
 app.include_router(market.router)
 app.include_router(backtest.router)
 app.include_router(analytics.router)
+app.include_router(brief.router)
 
 
 @app.get("/")

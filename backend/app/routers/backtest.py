@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.cache import analytics_cache
 from app.quant.engine import BacktestConfig, downsample_equity_curve, run_backtest
-from app.quant.strategies import STRATEGY_CATALOG
+from app.quant.strategies import STRATEGY_CATALOG, default_params_for_strategy
 from app.schemas import BacktestRequest
 from app.security import enforce_rate_limit
 from pipeline.db import get_connection, resolve_db_path
@@ -56,6 +56,23 @@ def execute_backtest(request: BacktestRequest, http_request: Request) -> dict[st
             ).fetchone()
             df = conn.execute(sql, sql_params).df()
 
+            bench_df = None
+            ext_bench_sym = request.benchmark_symbol
+            if ext_bench_sym and ext_bench_sym != request.symbol:
+                b_sql = "SELECT trade_date, open, close FROM clean_daily_prices WHERE symbol = ?"
+                b_params: list[Any] = [ext_bench_sym]
+                if request.start_date:
+                    b_sql += " AND trade_date >= CAST(? AS DATE)"
+                    b_params.append(request.start_date)
+                if request.end_date:
+                    b_sql += " AND trade_date <= CAST(? AS DATE)"
+                    b_params.append(request.end_date)
+                b_sql += " ORDER BY trade_date ASC"
+                bench_df = conn.execute(b_sql, b_params).df()
+                if bench_df.empty:
+                    bench_df = None
+                    ext_bench_sym = None
+
         if df.empty:
             raise HTTPException(
                 status_code=404,
@@ -78,18 +95,56 @@ def execute_backtest(request: BacktestRequest, http_request: Request) -> dict[st
             slippage_bps=request.slippage_bps,
             annualization_days=annualization_days,
             risk_free_rate=request.risk_free_rate_pct / 100.0,
+            regime_gate_enabled=request.regime_gate_enabled,
+            regime_stress_threshold=request.regime_stress_threshold,
+            regime_defensive_weight=request.regime_defensive_weight,
+            vol_target_pct=request.vol_target_pct,
+            stop_loss_pct=request.stop_loss_pct,
+            trailing_stop_pct=request.trailing_stop_pct,
+            allow_short=request.allow_short,
         )
 
         try:
-            result = run_backtest(df, config)
+            result = run_backtest(
+                df,
+                config,
+                external_benchmark_df=bench_df,
+                external_benchmark_symbol=ext_bench_sym,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-        if request.downsample and len(result["equity_curve"]) > 850:
+        # Optional side-by-side comparison curve with a second strategy
+        if request.compare_strategy_id and request.compare_strategy_id != request.strategy_id:
+            try:
+                cmp_cfg = BacktestConfig(
+                    symbol=request.symbol,
+                    strategy_id=request.compare_strategy_id,
+                    params=default_params_for_strategy(request.compare_strategy_id),
+                    initial_capital=request.initial_capital,
+                    fee_bps=request.fee_bps,
+                    slippage_bps=request.slippage_bps,
+                    annualization_days=annualization_days,
+                    risk_free_rate=request.risk_free_rate_pct / 100.0,
+                )
+                cmp_res = run_backtest(df, cmp_cfg)
+                cmp_by_date = {pt["date"]: pt["strategy_equity"] for pt in cmp_res["equity_curve"]}
+                for pt in result["equity_curve"]:
+                    pt["compare_equity"] = cmp_by_date.get(pt["date"])
+                result["compare_summary"] = {
+                    "strategy_id": request.compare_strategy_id,
+                    "total_return_pct": cmp_res["metrics"]["total_return_pct"],
+                    "sharpe_ratio": cmp_res["metrics"]["sharpe_ratio"],
+                    "max_drawdown_pct": cmp_res["metrics"]["max_drawdown_pct"],
+                }
+            except ValueError:
+                pass
+
+        if request.downsample and len(result["equity_curve"]) > 900:
             result["equity_curve"] = downsample_equity_curve(
                 result["equity_curve"],
                 result["trades"],
-                max_points=850,
+                max_points=900,
             )
 
         if asset_row:

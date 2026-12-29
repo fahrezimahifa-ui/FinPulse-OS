@@ -110,6 +110,26 @@ class BacktestRequest(BaseModel):
     slippage_bps: float = Field(default=5.0, ge=0, le=500)
     risk_free_rate_pct: float = Field(default=0.0, ge=0.0, le=20.0)
     downsample: bool = Field(default=True)
+    # Batch 2 overlays & comparisons
+    regime_gate_enabled: bool = Field(default=False)
+    regime_stress_threshold: float = Field(default=0.60, ge=0.20, le=0.95)
+    regime_defensive_weight: float = Field(default=0.0, ge=0.0, le=0.50)
+    vol_target_pct: float | None = Field(default=None, ge=2.0, le=100.0)
+    stop_loss_pct: float | None = Field(default=None, ge=1.0, le=60.0)
+    trailing_stop_pct: float | None = Field(default=None, ge=1.0, le=60.0)
+    allow_short: bool = Field(default=False)
+    benchmark_symbol: str | None = Field(default=None, max_length=20)
+    compare_strategy_id: str | None = Field(default=None, pattern="^(sma_crossover|ts_momentum|rsi_bollinger)$")
+
+    @field_validator("benchmark_symbol")
+    @classmethod
+    def _validate_benchmark_symbol(cls, value: str | None) -> str | None:
+        if value is None or value == "" or value.upper() == "SAME":
+            return None
+        sym = value.strip().upper()
+        if not _SYMBOL_RE.match(sym):
+            raise ValueError(f"Invalid benchmark symbol: '{value}'.")
+        return sym
 
     @field_validator("params")
     @classmethod
@@ -154,8 +174,14 @@ class AssetRiskRequest(BaseModel):
 
 class PortfolioRiskRequest(BaseModel):
     symbols: list[str] = Field(..., min_length=2, max_length=10)
-    weighting: str = Field(default="inverse_vol", pattern="^(equal|inverse_vol|custom)$")
+    weighting: str = Field(
+        default="inverse_vol",
+        pattern="^(equal|inverse_vol|erc|hrp|min_vol|max_sharpe|custom)$",
+    )
     custom_weights: dict[str, float] | None = None
+    base_currency: str = Field(default="LOCAL", pattern="^(LOCAL|USD|IDR)$")
+    calendar_mode: str = Field(default="bday_ffill", pattern="^(bday_ffill|inner_overlap)$")
+    risk_free_rate_pct: float = Field(default=0.0, ge=0.0, le=20.0)
     start_date: str | None = Field(default=None, pattern=ISO_DATE_PATTERN)
     end_date: str | None = Field(default=None, pattern=ISO_DATE_PATTERN)
     initial_capital: float = Field(default=100_000.0, gt=0, le=100_000_000)
@@ -167,6 +193,56 @@ class PortfolioRiskRequest(BaseModel):
             if not _SYMBOL_RE.match(s):
                 raise ValueError(f"Invalid ticker symbol format: '{s}'.")
         return value
+
+
+class StressTestRequest(BaseModel):
+    symbols: list[str] = Field(..., min_length=2, max_length=10)
+    weighting: str = Field(
+        default="inverse_vol",
+        pattern="^(equal|inverse_vol|erc|hrp|min_vol|max_sharpe|custom)$",
+    )
+    custom_weights: dict[str, float] | None = None
+    base_currency: str = Field(default="USD", pattern="^(LOCAL|USD|IDR)$")
+    initial_capital: float = Field(default=100_000.0, gt=0, le=100_000_000)
+    us_shock_pct: float = Field(default=-20.0, ge=-80.0, le=80.0)
+    idx_shock_pct: float = Field(default=-15.0, ge=-80.0, le=80.0)
+    crypto_shock_pct: float = Field(default=-40.0, ge=-90.0, le=150.0)
+    defensive_shock_pct: float = Field(default=5.0, ge=-50.0, le=50.0)
+    usdidr_shock_pct: float = Field(default=10.0, ge=-40.0, le=60.0)
+
+    @field_validator("symbols")
+    @classmethod
+    def _validate_stress_symbols(cls, value: list[str]) -> list[str]:
+        for s in value:
+            if not _SYMBOL_RE.match(s):
+                raise ValueError(f"Invalid ticker symbol format: '{s}'.")
+        return value
+
+
+class RotationBacktestRequest(BaseModel):
+    symbols: list[str] = Field(..., min_length=3, max_length=25)
+    factor: str = Field(default="momentum_3m", pattern="^(momentum_3m|momentum_6m|sharpe_63d|inv_vol_mom)$")
+    top_k: int = Field(default=3, ge=1, le=8)
+    rebalance_days: int = Field(default=21, ge=5, le=126)
+    trend_filter_200d: bool = Field(default=True)
+    base_currency: str = Field(default="USD", pattern="^(LOCAL|USD|IDR)$")
+    start_date: str | None = Field(default=None, pattern=ISO_DATE_PATTERN)
+    end_date: str | None = Field(default=None, pattern=ISO_DATE_PATTERN)
+    initial_capital: float = Field(default=100_000.0, gt=0, le=100_000_000)
+    fee_bps: float = Field(default=10.0, ge=0, le=500)
+    slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    risk_free_rate_pct: float = Field(default=0.0, ge=0.0, le=20.0)
+
+    @field_validator("symbols")
+    @classmethod
+    def _validate_rotation_symbols(cls, value: list[str]) -> list[str]:
+        deduped = list(dict.fromkeys(s.strip().upper() for s in value if s and s.strip()))
+        for s in deduped:
+            if not _SYMBOL_RE.match(s):
+                raise ValueError(f"Invalid ticker symbol format: '{s}'.")
+        if len(deduped) < 3:
+            raise ValueError("Provide at least 3 distinct symbols for rotation.")
+        return deduped
 
 
 class WalkForwardRequest(BaseModel):
