@@ -31,6 +31,7 @@ import type {
   UniverseAsset,
 } from "@/lib/types";
 import { SegmentedControl } from "./SegmentedControl";
+import { MetricHelp } from "./MetricHelp";
 import type { DatePreset } from "./StrategyControlBar";
 
 const HORIZON_OPTIONS = [
@@ -343,9 +344,14 @@ export function RiskPortfolioView({
       <section className="surface-panel p-6">
         <div className="flex flex-col gap-3 border-b border-border-subtle pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <h2 className="text-[15px] font-medium tracking-[-0.015em] text-foreground">
+            <h2 className="inline-flex flex-wrap items-center gap-1.5 text-[15px] font-medium tracking-[-0.015em] text-foreground">
               Tail risk &amp; VaR/CVaR audit{" "}
-              <span className="ml-1 font-mono text-accent">{selectedSymbol}</span>
+              <span className="font-mono text-accent">{selectedSymbol}</span>
+              <MetricHelp
+                title="VaR vs CVaR (Expected Shortfall)"
+                body="VaR 95% marks the 1-day loss threshold exceeded only 5% of days. CVaR averages the losses strictly worse than VaR, capturing fat-tail crash severity."
+                align="left"
+              />
             </h2>
             <p className="mt-0.5 text-[12px] text-muted tabular-nums">
               {assetRisk
@@ -555,10 +561,12 @@ export function RiskPortfolioView({
               <Upload className="h-3.5 w-3.5" strokeWidth={1.7} />
               <span>Import CSV</span>
             </button>
-            {portRisk && onOpenBrief ? (
+            {onOpenBrief ? (
               <button
                 type="button"
-                onClick={() =>
+                disabled={!portRisk}
+                onClick={() => {
+                  if (!portRisk) return;
                   onOpenBrief({
                     context_type: "portfolio",
                     title: `${portRisk.weighting.toUpperCase()} Basket (${portRisk.symbols.join(", ")})`,
@@ -576,9 +584,9 @@ export function RiskPortfolioView({
                       overlapping_days: portRisk.overlapping_days,
                       fx_drag_pct: portRisk.fx_drag_pct,
                     },
-                  })
-                }
-                className="btn-secondary inline-flex h-8 items-center gap-1.5 px-2.5 text-[11.5px] font-medium"
+                  });
+                }}
+                className="btn-secondary inline-flex h-8 items-center gap-1.5 px-2.5 text-[11.5px] font-medium disabled:opacity-45"
               >
                 <BookOpen className="h-3.5 w-3.5" strokeWidth={1.7} />
                 <span>Brief</span>
@@ -806,7 +814,14 @@ export function RiskPortfolioView({
               {portRisk.efficient_frontier ? (
                 <div className="inner-well p-4">
                   <div className="mb-2 flex items-center justify-between text-[12px]">
-                    <span className="font-medium text-secondary">Markowitz efficient frontier</span>
+                    <span className="inline-flex items-center gap-1.5 font-medium text-secondary">
+                      Markowitz efficient frontier
+                      <MetricHelp
+                        title="Efficient Frontier"
+                        body="Dashed curve of long-only portfolios with the lowest volatility for each target return. Compare Min-Vol, Max-Sharpe (tangency), and your active allocation."
+                        align="left"
+                      />
+                    </span>
                     <span className="text-[11px] text-muted">Long-only feasible</span>
                   </div>
                   <EfficientFrontierSvg
@@ -820,8 +835,13 @@ export function RiskPortfolioView({
             {/* Allocations + Correlation Matrix */}
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <div className="overflow-x-auto">
-                <div className="mb-2 text-[13px] font-medium text-foreground">
+                <div className="mb-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground">
                   Weights &amp; Euler risk contributions
+                  <MetricHelp
+                    title="ERC Parity & HRP"
+                    body="Equal Risk Contribution (ERC) balances each asset's Euler share of total volatility (so every row hits ~20% in a 5-asset basket). HRP clusters correlated assets via a dendrogram before recursive bisection."
+                    align="left"
+                  />
                 </div>
                 <table className="w-full border-collapse text-left text-[12.5px]">
                   <thead>

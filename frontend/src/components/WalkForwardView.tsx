@@ -24,6 +24,7 @@ import {
 import type { StrategyDefinition, UniverseAsset, WalkForwardResult } from "@/lib/types";
 import { HatchedProgressBar } from "./MicroCharts";
 import { SegmentedControl } from "./SegmentedControl";
+import { MetricHelp } from "./MetricHelp";
 import type { DatePreset } from "./StrategyControlBar";
 
 const HORIZON_OPTIONS = [
@@ -293,9 +294,16 @@ export function WalkForwardView({
                     </span>
                   </div>
                 </div>
-                <span className="status-tag bg-accent/14 text-accent tabular-nums">
-                  <CheckCircle2 className="h-3 w-3 shrink-0" strokeWidth={1.8} />
-                  WFE {formatRatio(result.summary.walk_forward_efficiency)}x
+                <span className="inline-flex items-center gap-1">
+                  <span className="status-tag bg-accent/14 text-accent tabular-nums">
+                    <CheckCircle2 className="h-3 w-3 shrink-0" strokeWidth={1.8} />
+                    WFE {formatRatio(result.summary.walk_forward_efficiency)}x
+                  </span>
+                  <MetricHelp
+                    title="Walk-Forward Efficiency (WFE)"
+                    body="Ratio of out-of-sample Sharpe to average in-sample Sharpe. Values near 1.0x indicate strong parameter robustness rather than curve-fitting; below 0.5x suggests overfitting decay."
+                    align="right"
+                  />
                 </span>
               </div>
 

@@ -16,6 +16,8 @@ import {
   Menu,
   RefreshCw,
   Repeat2,
+  Search,
+  Settings2,
   ShieldAlert,
   TrendingDown,
   TrendingUp,
@@ -44,17 +46,21 @@ import type {
   WatchlistRecord,
 } from "@/lib/types";
 import { BottomAnalyticsTabs } from "./BottomAnalyticsTabs";
+import { CommandPalette } from "./CommandPalette";
 import { KpiRibbon } from "./KpiRibbon";
 import { type BriefRequestPayload, ResearchBriefDrawer } from "./ResearchBriefDrawer";
+import { SettingsDrawer } from "./SettingsDrawer";
 import { type DatePreset, type OverlayConfig, StrategyControlBar } from "./StrategyControlBar";
+import { ToastHost, type ToastItem } from "./ToastHost";
 import { WatchlistRail } from "./WatchlistRail";
 
 function ChartLoadingSkeleton() {
   return (
-    <section className="surface-panel min-h-[526px] p-6" aria-busy="true">
+    <section className="surface-panel min-h-[540px] p-6" aria-busy="true">
       <div className="skeleton h-5 w-56 rounded-[6px]" />
       <div className="skeleton mt-1.5 h-4 w-72 rounded-[4px]" />
-      <div className="skeleton mt-4 h-[416px] rounded-[10px]" />
+      <div className="skeleton mt-4 h-[20px] w-64 rounded-[4px]" />
+      <div className="skeleton mt-2 h-[416px] rounded-[10px]" />
     </section>
   );
 }
@@ -137,6 +143,10 @@ const NAV_GROUPS: Array<{
 ];
 
 const ALL_MODES: ModeNavItem[] = [BACKTEST_ITEM, ...NAV_GROUPS.flatMap((g) => g.items)];
+const VALID_MODE_IDS = new Set<string>(ALL_MODES.map((m) => m.id));
+const VALID_PRESETS = new Set<string>(["1Y", "3Y", "5Y", "MAX"]);
+const ONBOARD_KEY = "finpulse_onboarded_v2";
+const RESEARCHOPS_URL = (process.env.NEXT_PUBLIC_RESEARCHOPS_URL ?? "").trim();
 
 const DEFAULT_OVERLAYS: OverlayConfig = {
   regimeGateEnabled: false,
@@ -208,10 +218,13 @@ export function TerminalWorkspace() {
   const [backtestError, setBacktestError] = useState<string | null>(null);
 
   const [ingesting, setIngesting] = useState(false);
-  const [ingestBanner, setIngestBanner] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<"research" | "portfolio" | "lakehouse", boolean>>({
     research: true,
     portfolio: true,
@@ -222,7 +235,20 @@ export function TerminalWorkspace() {
   const [briefPayload, setBriefPayload] = useState<BriefRequestPayload | null>(null);
 
   const initializedRef = useRef(false);
+  const urlHydratedRef = useRef(false);
   const backtestAbortRef = useRef<AbortController | null>(null);
+
+  const pushToast = useCallback((tone: ToastItem["tone"], message: string) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, tone, message }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   const selectedAsset = useMemo(
     () => universe.find((a) => a.symbol === selectedSymbol) ?? null,
@@ -327,18 +353,34 @@ export function TerminalWorkspace() {
 
       if (!initializedRef.current && univ.length > 0 && strats.length > 0) {
         initializedRef.current = true;
+        // Hydrate ?mode=&symbol=&preset= deep-link parameters safely
+        const qs = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+        const qsMode = qs?.get("mode") ?? "";
+        const qsSymbol = (qs?.get("symbol") ?? qs?.get("ticker") ?? "").toUpperCase();
+        const qsPreset = (qs?.get("preset") ?? "").toUpperCase();
+
+        const resolvedMode: ResearchMode = VALID_MODE_IDS.has(qsMode)
+          ? (qsMode as ResearchMode)
+          : "backtest";
+        const resolvedPreset: DatePreset = VALID_PRESETS.has(qsPreset)
+          ? (qsPreset as DatePreset)
+          : "3Y";
         const initialAsset =
+          (qsSymbol ? univ.find((a) => a.symbol.toUpperCase() === qsSymbol && a.bars_count > 0) : null) ??
           univ.find((a) => a.symbol === "SPY" && a.bars_count > 0) ??
           univ.find((a) => a.bars_count > 0) ??
           univ[0];
         const initialStrat = strats[0];
         const initParams = defaultParamsFor(initialStrat);
+        setMode(resolvedMode);
+        setDatePreset(resolvedPreset);
         setSelectedSymbol(initialAsset.symbol);
         setStrategyId(initialStrat.id);
         setParams(initParams);
+        urlHydratedRef.current = true;
 
-        if (initialAsset.bars_count > 0) {
-          const startDate = computePresetStartDate(initialAsset.latest_date, "3Y");
+        if (initialAsset.bars_count > 0 && resolvedMode === "backtest") {
+          const startDate = computePresetStartDate(initialAsset.latest_date, resolvedPreset);
           setRunning(true);
           try {
             const firstRes = await runBacktestRequest({
@@ -375,6 +417,45 @@ export function TerminalWorkspace() {
     void loadBootstrap();
     return () => backtestAbortRef.current?.abort();
   }, [loadBootstrap]);
+
+  // Global Cmd+K / Ctrl+K shortcut for Command Palette
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        setShowOnboarding(false);
+        try {
+          window.localStorage.setItem(ONBOARD_KEY, "1");
+        } catch {
+          // ignore
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Show gentle zero-CLS floating orientation tip once on first visit
+  useEffect(() => {
+    try {
+      if (!window.localStorage.getItem(ONBOARD_KEY)) {
+        setShowOnboarding(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  // Keep ?mode=&symbol=&preset= synced for bookmarkable deep links
+  useEffect(() => {
+    if (!urlHydratedRef.current || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("mode", mode);
+    url.searchParams.set("symbol", selectedSymbol);
+    url.searchParams.set("preset", datePreset);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, [mode, selectedSymbol, datePreset]);
 
   useEffect(() => {
     if (!mobileRailOpen) return;
@@ -435,12 +516,12 @@ export function TerminalWorkspace() {
 
   async function handleRefreshMarketData() {
     setIngesting(true);
-    setIngestBanner(null);
     try {
       const summary = await triggerMarketIngest("10y");
       const dbtSuffix = summary.dbt_refreshed ? " and dbt Gold marts rebuilt" : "";
-      setIngestBanner(
-        `Synced ${summary.tickers_succeeded}/${summary.tickers_requested} tickers (${summary.rows_upserted.toLocaleString()} clean bars)${dbtSuffix}`
+      pushToast(
+        "success",
+        `Synced ${summary.tickers_succeeded}/${summary.tickers_requested} tickers (${summary.rows_upserted.toLocaleString()} clean bars)${dbtSuffix}.`
       );
       const [univ, health] = await Promise.all([fetchUniverse(), fetchLakehouseHealth()]);
       setUniverse(univ);
@@ -451,9 +532,9 @@ export function TerminalWorkspace() {
         await executeBacktest({ latestDate: asset?.latest_date ?? null });
       }
     } catch (err) {
-      setBacktestError(
-        err instanceof Error ? err.message : "Market ingestion failed. Check internet connection."
-      );
+      const msg = err instanceof Error ? err.message : "Market ingestion failed. Check internet connection.";
+      setBacktestError(msg);
+      pushToast("error", msg);
     } finally {
       setIngesting(false);
     }
@@ -467,10 +548,11 @@ export function TerminalWorkspace() {
     setRefreshKey((k) => k + 1);
     const addedSym = res.asset?.symbol ?? symbol.toUpperCase();
     setSelectedSymbol(addedSym);
-    setIngestBanner(
+    pushToast(
+      "success",
       `Added ${addedSym} (${res.ingest.rows_upserted.toLocaleString()} clean bars${
         res.ingest.dbt_refreshed ? ", dbt Gold marts updated" : ""
-      })`
+      }).`
     );
     if (mode === "backtest") {
       await executeBacktest({
@@ -491,6 +573,7 @@ export function TerminalWorkspace() {
     setLakehouse(health);
     setWatchlists(wls);
     setRefreshKey((k) => k + 1);
+    pushToast("info", `Removed custom ticker ${symbol}.`);
     if (selectedSymbol === symbol) {
       const fallback = univ.find((a) => a.symbol === "SPY") ?? univ[0];
       if (fallback) {
@@ -523,6 +606,44 @@ export function TerminalWorkspace() {
     setWatchlists((prev) =>
       prev.length === 0 ? [updated] : prev.map((w, idx) => (idx === 0 ? updated : w))
     );
+    pushToast("info", exists ? `Removed ${symbol} from Watchlist.` : `Starred ${symbol} in Watchlist.`);
+  }
+
+  function handleResetWorkspace() {
+    const spy = universe.find((a) => a.symbol === "SPY") ?? universe[0];
+    const strat = strategies[0];
+    const p = defaultParamsFor(strat);
+    setMode("backtest");
+    setDatePreset("3Y");
+    setInitialCapital(100_000);
+    setFeeBps(10);
+    setSlippageBps(5);
+    setOverlays(DEFAULT_OVERLAYS);
+    if (strat) {
+      setStrategyId(strat.id);
+      setParams(p);
+    }
+    if (spy) {
+      setSelectedSymbol(spy.symbol);
+      void executeBacktest({
+        symbol: spy.symbol,
+        strategyId: strat?.id ?? "sma_crossover",
+        params: p,
+        preset: "3Y",
+        overlays: DEFAULT_OVERLAYS,
+        latestDate: spy.latest_date,
+      });
+    }
+    pushToast("info", "Workspace reset to SPY 3Y SMA Crossover defaults.");
+  }
+
+  function dismissOnboarding() {
+    setShowOnboarding(false);
+    try {
+      window.localStorage.setItem(ONBOARD_KEY, "1");
+    } catch {
+      // ignore
+    }
   }
 
   const chg1d = selectedAsset?.change_1d_pct ?? null;
@@ -742,8 +863,8 @@ export function TerminalWorkspace() {
             </button>
 
             <nav key={mode} aria-label="Breadcrumb" className="value-swap flex min-w-0 items-center gap-1.5 text-[13px]">
-              <span className="hidden text-muted sm:inline">{activeNav.section}</span>
-              <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted/70 sm:inline" strokeWidth={1.7} />
+              <span className="hidden text-muted lg:inline">{activeNav.section}</span>
+              <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-muted/70 lg:inline" strokeWidth={1.7} />
               <h1 className="truncate font-medium tracking-[-0.01em] text-foreground">
                 {activeNav.label}
               </h1>
@@ -778,11 +899,11 @@ export function TerminalWorkspace() {
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             {lakehouse ? (
               <div
                 title={`DuckDB lakehouse updated through ${lakehouse.tables.latest_date ?? "n/a"}`}
-                className="hidden items-center gap-1.5 text-[12px] text-secondary xl:inline-flex"
+                className="mr-1 hidden items-center gap-1.5 text-[12px] text-secondary xl:inline-flex"
               >
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-gain" strokeWidth={1.8} />
                 <span className="tabular-nums">
@@ -790,6 +911,19 @@ export function TerminalWorkspace() {
                 </span>
               </div>
             ) : null}
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open command palette"
+              className="btn-secondary inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap px-2.5 text-[12px] text-secondary hover:text-foreground"
+            >
+              <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span className="hidden md:inline">Jump</span>
+              <kbd className="hidden rounded-[4px] border border-border-subtle bg-canvas px-1 py-0.5 font-mono text-[10px] text-muted md:inline">
+                ⌘K
+              </kbd>
+            </button>
 
             {mode === "backtest" && result ? (
               <button
@@ -806,7 +940,7 @@ export function TerminalWorkspace() {
                   })
                 }
                 aria-label="Open grounded research brief"
-                className="btn-secondary inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[12px] font-medium"
+                className="btn-secondary hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[12px] font-medium sm:inline-flex"
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={1.75} />
                 <span className="hidden sm:inline">Brief</span>
@@ -828,24 +962,20 @@ export function TerminalWorkspace() {
               />
               <span className="hidden sm:inline">{ingesting ? "Syncing…" : "Refresh"}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Settings and Gemini API key"
+              title="Settings & BYOK Gemini key"
+              className="btn-secondary inline-flex h-9 w-9 shrink-0 items-center justify-center text-secondary hover:text-foreground"
+            >
+              <Settings2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            </button>
           </div>
         </header>
 
         <main key={mode} className="view-enter mx-auto w-full max-w-[1320px] flex-1 space-y-4 px-4 py-6 sm:px-6">
-          {ingestBanner ? (
-            <div className="panel-enter flex items-center justify-between gap-3 rounded-[10px] bg-gain/12 px-4 py-2.5 text-[12.5px] text-gain">
-              <span>{ingestBanner}</span>
-              <button
-                type="button"
-                onClick={() => setIngestBanner(null)}
-                aria-label="Dismiss notification"
-                className="text-gain/80 hover:text-gain cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : null}
-
           {bootError ? (
             <div
               role="alert"
@@ -974,6 +1104,67 @@ export function TerminalWorkspace() {
         payload={briefPayload}
         onClose={() => setBriefPayload(null)}
       />
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        modes={ALL_MODES.map((m) => ({ id: m.id, label: m.label, section: m.section }))}
+        universe={universe}
+        onSelectMode={(id) => handleModeChange(id as ResearchMode)}
+        onSelectSymbol={handleSelectSymbol}
+        onOpenBrief={
+          mode === "backtest" && result
+            ? () =>
+                setBriefPayload({
+                  context_type: "backtest",
+                  title: `${result.symbol} ${strategies.find((s) => s.id === result.strategy_id)?.name ?? result.strategy_id}`,
+                  symbol: result.symbol,
+                  currency: result.currency,
+                  start_date: result.start_date,
+                  end_date: result.end_date,
+                  metrics: { ...result.metrics },
+                })
+            : undefined
+        }
+        onRefreshMarket={() => void handleRefreshMarketData()}
+        onOpenSettings={() => setSettingsOpen(true)}
+        researchOpsUrl={RESEARCHOPS_URL || undefined}
+      />
+
+      <SettingsDrawer
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onNotify={pushToast}
+        onResetWorkspace={handleResetWorkspace}
+        selectedSymbol={selectedSymbol}
+        researchOpsUrl={RESEARCHOPS_URL || undefined}
+      />
+
+      <ToastHost toasts={toasts} onDismiss={dismissToast} />
+
+      {showOnboarding && !bootLoading && !bootError ? (
+        <div
+          role="region"
+          aria-label="Quick orientation tip"
+          className="panel-enter fixed bottom-4 left-4 z-30 hidden max-w-[430px] items-center gap-3 rounded-[10px] border border-border-strong bg-elevated/95 px-3.5 py-2.5 text-[12px] text-secondary shadow-xl backdrop-blur-md lg:flex"
+          style={{ left: collapsed ? 84 : 272 }}
+        >
+          <span className="leading-[1.45]">
+            Zero-key DuckDB lakehouse ready. Press{" "}
+            <kbd className="rounded-[4px] border border-border-subtle bg-canvas px-1 py-0.5 font-mono text-[10.5px] text-foreground">
+              ⌘K
+            </kbd>{" "}
+            to jump tickers or open <span className="font-medium text-foreground">Overlays &amp; compare</span> for causal HMM gating.
+          </span>
+          <button
+            type="button"
+            onClick={dismissOnboarding}
+            className="btn-secondary shrink-0 px-2.5 py-1 text-[11px] font-medium"
+          >
+            Got it
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

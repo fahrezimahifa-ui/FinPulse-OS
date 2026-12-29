@@ -671,3 +671,23 @@ A credible quantitative or engineering project states its assumptions and bounda
 | **VaR (Value-at-Risk)** | Maximum expected loss over a given horizon (1 day) at a chosen confidence level (e.g., 95% or 99%). |
 | **Viterbi Algorithm** | Dynamic programming algorithm that finds the single most probable sequence of hidden states in an HMM. |
 | **Walk-Forward Efficiency** | Ratio of out-of-sample Sharpe to average in-sample Sharpe; measures how well a strategy resists overfitting decay. |
+
+---
+
+## v2.0 Frontier Upgrade Summary *(2026-12-29)*
+
+`FinPulse OS` v2.0 upgrades the platform from a v1.0.0 research showcase into a fast, daily-use cross-border quantitative workstation while preserving strict zero-API-key boot and causal anti-lookahead guarantees.
+
+### 1. Speed, Numerical Optimization & Bundle Hygiene
+- **Vectorized Gaussian HMM (`backend/app/quant/regimes.py`):** Replaced Python-looped forward-backward passes with scalar-specialized $K \in \{2, 3\}$ NumPy EM recursions plus TTL caching (`backend/app/cache.py`). Verified on 10Y `SPY`: `34,356.8 ms -> 600.7 ms` cold (**57.2x**) and **`7.8 ms` cached** (**4,405x**).
+- **Analytical SLSQP Gradients (`backend/app/quant/risk.py`):** Supplied exact closed-form gradients for Equal Risk Contribution (ERC), Global Minimum Variance, and Maximum Sharpe tangency solvers plus warm-starting across the 16-point Markowitz Efficient Frontier grid (`1,373.8 ms -> 497.8 ms`, **2.8x**).
+- **Payload & Render Discipline:** Downsampled long-horizon curves cleanly (`backtest_btc_max`: `650.1 KB -> 365.7 KB` including OHLC and indicators), added `AbortController` cancellation across every client fetch, and eliminated skeleton-to-data shifts (**cumulative CLS `0.0317`** across all 7 desktop views; **`0.0192`** mobile vs `0.1236` baseline). Production `First Load JS` is **`132 kB`** (`/` `29.6 kB`) including TradingView Lightweight Charts v5.4.0.
+
+### 2. Expanded Institutional Capabilities
+- **Causal Overlays & Execution Charting:** TradingView Lightweight Charts v5.4.0 dual-pane canvas (`Equity & DD` with `BaselineSeries` anchored at `0%`, plus `Price & signals` with OHLC candles, SMA/BB overlays, `t+1` fills, and optional causal HMM stress posterior subplot). Supports causal regime gating, 21D volatility targeting, stop-loss / trailing-stop exits, short selling, cash yield (`rf`), external benchmark, and second-strategy comparison.
+- **FX-Adjusted Cross-Border Portfolio & Stress Lab:** Business-day forward-filled calendar alignment across US, IDX, and Crypto with `LOCAL / USD / IDR` conversion via `USDIDR=X`, 7 weighting modes (`Inv-Vol`, `ERC Parity`, `HRP`, `Max-Sharpe`, `Min-Vol`, `Equal`, `Custom` + CSV `SYMBOL,WEIGHT` import), historical crisis replays (2020 COVID, 2022 Fed Rate Shock, 2018 Q4, worst 63D), and 5-factor shock sliders.
+- **Cross-Sectional Rotation & Grounded Briefs:** Top-K monthly/quarterly rotation engine (`backend/app/quant/rotation.py`) with 200D SMA cash filter and live next-open ranking; deterministic zero-key memo engine (`POST /api/brief/generate`) with optional per-tab BYOK `gemini-2.5-flash` upgrade sent strictly via `X-Gemini-Api-Key` from browser `sessionStorage` (never persisted or logged).
+- **Comfort & Verification:** Global `Cmd+K` / `Ctrl+K` palette, plain-English `?` metric explainers, URL `?mode=&symbol=&preset=` deep-linking, non-blocking toasts, optional `NEXT_PUBLIC_RESEARCHOPS_URL` bridge, **`36/36 pytest`**, and **`25/25 dbt test`** passing cleanly.
+
+### 3. Third-Party Attribution
+- Interactive financial charts use **TradingView Lightweight Charts** (Apache License 2.0) with the library attribution logo enabled in chart layouts.

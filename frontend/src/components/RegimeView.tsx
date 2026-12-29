@@ -18,6 +18,7 @@ import { computePresetStartDate, formatPrice, formatSignedPct } from "@/lib/form
 import type { RegimeResult, UniverseAsset } from "@/lib/types";
 import { HatchedProgressBar } from "./MicroCharts";
 import { SegmentedControl } from "./SegmentedControl";
+import { MetricHelp } from "./MetricHelp";
 import type { DatePreset } from "./StrategyControlBar";
 
 const STATE_OPTIONS = [
@@ -388,8 +389,15 @@ export function RegimeView({ selectedSymbol, selectedAsset }: RegimeViewProps) {
             </section>
 
             <section className="surface-panel overflow-hidden">
-              <div className="border-b border-border-subtle px-6 py-4 text-[14px] font-medium text-foreground">
-                Daily Markov transition probabilities (%)
+              <div className="flex items-center justify-between border-b border-border-subtle px-6 py-4 text-[14px] font-medium text-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  Daily Markov transition probabilities (%)
+                  <MetricHelp
+                    title="Markov transition matrix"
+                    body="Each row shows the estimated probability of moving from today's volatility regime (From) to tomorrow's regime (To). High diagonal values indicate persistent regimes that last weeks."
+                    align="right"
+                  />
+                </span>
               </div>
               <div className="overflow-x-auto p-4">
                 <table className="w-full border-separate border-spacing-1 text-center text-[11.5px] tabular-nums">

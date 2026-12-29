@@ -272,25 +272,6 @@ export function RotationView({
           </div>
 
           <div className="ml-auto flex items-center gap-2">
-            {result && onOpenBrief ? (
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenBrief({
-                    context_type: "rotation",
-                    title: `Top-${result.top_k} ${result.factor} Rotation (${presetKey.toUpperCase()})`,
-                    currency: result.base_currency,
-                    start_date: result.start_date,
-                    end_date: result.end_date,
-                    metrics: { ...result.metrics },
-                  })
-                }
-                className="btn-secondary inline-flex h-9 items-center gap-1.5 px-3 text-[12px] font-medium"
-              >
-                <BookOpen className="h-3.5 w-3.5" strokeWidth={1.7} />
-                <span>Brief</span>
-              </button>
-            ) : null}
             <button
               type="button"
               onClick={() => void runRotation()}
@@ -307,15 +288,38 @@ export function RotationView({
           <span>
             Ranks assets strictly at rebalance close, rotates into Top-{topK} at next-bar open with full fee &amp; slippage accounting.
           </span>
-          <label className="flex cursor-pointer items-center gap-2 text-secondary hover:text-foreground">
-            <input
-              type="checkbox"
-              checked={trendFilter}
-              onChange={(e) => setTrendFilter(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#38BDF8]"
-            />
-            200D SMA cash filter
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex cursor-pointer items-center gap-2 text-secondary hover:text-foreground">
+              <input
+                type="checkbox"
+                checked={trendFilter}
+                onChange={(e) => setTrendFilter(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[#38BDF8]"
+              />
+              200D SMA cash filter
+            </label>
+            {onOpenBrief ? (
+              <button
+                type="button"
+                disabled={!result}
+                onClick={() => {
+                  if (!result) return;
+                  onOpenBrief({
+                    context_type: "rotation",
+                    title: `Top-${result.top_k} ${result.factor} Rotation (${presetKey.toUpperCase()})`,
+                    currency: result.base_currency,
+                    start_date: result.start_date,
+                    end_date: result.end_date,
+                    metrics: { ...result.metrics },
+                  });
+                }}
+                className="btn-secondary inline-flex h-7 items-center gap-1.5 px-2.5 text-[11.5px] font-medium disabled:opacity-45"
+              >
+                <BookOpen className="h-3 w-3" strokeWidth={1.7} />
+                <span>Brief</span>
+              </button>
+            ) : null}
+          </div>
         </div>
       </section>
 
